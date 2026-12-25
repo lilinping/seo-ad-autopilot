@@ -1,16 +1,25 @@
 # SEO-AD AutoPilot
 
+[简体中文](README.zh-CN.md)
+
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![Node.js 18+](https://img.shields.io/badge/node-18+-green.svg)](https://nodejs.org/)
 
 > Automated SEO analysis, content strategy, ad optimization, and deployment pipeline — with human-in-the-loop approval gates.
 
+## Try a local review
+
+After [setup](#quick-start), run `make api-test` in the repository root. The [smoke tests](apps/api/tests/test_smoke_unittest.py) show how the API is exercised. Use `make seed` only against a disposable local database. Run `make api-dev` and `make web-dev` in separate terminals to inspect the demo.
+
+For an agent-assisted review, give it a project and a page, then ask it to identify one indexing problem, show the evidence, propose a change and describe how to verify or revert it. Keep deployment separate from review. The [CLI](seo_ad_cli.py) uses sample traffic assumptions for ad discovery. Use actual analytics when estimating revenue.
+
 ## Overview
 
 SEO-AD AutoPilot is an open-source platform that automates the full SEO-AD lifecycle: site crawling, diagnostics, content strategy, ad safety auditing, technical SEO patching, and controlled deployment with rollback capabilities.
 
-中文说明文档：[`docs/功能完善与验收说明.md`](docs/功能完善与验收说明.md) 记录了当前功能完善范围、成熟产品对标结论、验收 gate、Provider 证据缺口、视觉农场生产化缺口和后续优先级。
+[Feature coverage and acceptance notes in Chinese](docs/功能完善与验收说明.md)
 
 **Key principles:**
 - 🛡️ **White-hat first** — preview before execute, explain every action
@@ -75,8 +84,8 @@ SEO-AD AutoPilot is an open-source platform that automates the full SEO-AD lifec
 ### 1. Clone & Setup
 
 ```bash
-git clone https://github.com/lilinping/SEO_AD_AutoPilot.git
-cd SEO_AD_AutoPilot
+git clone https://github.com/lilinping/seo-ad-autopilot.git
+cd seo-ad-autopilot
 ```
 
 **macOS / Linux:**
@@ -216,8 +225,9 @@ Full API documentation available at `http://localhost:8000/docs` (Swagger UI).
 # Analyze a website
 python seo_ad_cli.py analyze https://example.com
 
-# Run full audit
-python seo_ad_cli.py audit https://example.com --output report.json
+# Inspect available commands and the installed version
+python seo_ad_cli.py --help
+python seo_ad_cli.py version
 ```
 
 ## Development
@@ -395,3 +405,7 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 - Built with [FastAPI](https://fastapi.tiangolo.com/), [Next.js](https://nextjs.org/), [Playwright](https://playwright.dev/)
 - Inspired by white-hat SEO automation practices
+
+## Citation
+
+Use [CITATION.cff](CITATION.cff) or GitHub’s **Cite this repository**. Include the release tag or the commit printed by `git rev-parse HEAD`. Link the specific [CLI implementation](seo_ad_cli.py) at that revision when discussing its results.
