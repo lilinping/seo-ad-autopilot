@@ -18,7 +18,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-
 # ── Thresholds from Architecture doc ──────────────────────────────────────────
 
 RISK_BLOCK_AUTO_DEPLOY = 80
@@ -32,8 +31,9 @@ AD_FIT_MIN_FOR_PROCEED = 40
 @dataclass
 class ScoreResult:
     """A single score with metadata."""
+
     score: float  # 0-100
-    label: str    # e.g. "relevant_score"
+    label: str  # e.g. "relevant_score"
     factors: dict[str, float] = field(default_factory=dict)
     explanation: str = ""
     passed: bool = True
@@ -53,6 +53,7 @@ class ScoreResult:
 @dataclass
 class CompositeScore:
     """All 5 scores combined with deployment gate decision."""
+
     relevant: ScoreResult
     value: ScoreResult
     ux: ScoreResult
@@ -109,7 +110,9 @@ class ScoringEngine:
         value = self.compute_value_score(opportunity, site_profile)
         ux = self.compute_ux_score(page_snapshot, ux_review)
         ad_fit = self.compute_ad_fit_score(page_snapshot, ad_analysis, site_profile)
-        risk = self.compute_risk_score(opportunity, page_snapshot, ad_analysis, site_profile)
+        risk = self.compute_risk_score(
+            opportunity, page_snapshot, ad_analysis, site_profile
+        )
 
         gate, reasons = self._determine_gate(relevant, value, ux, ad_fit, risk)
 
@@ -141,10 +144,7 @@ class ScoringEngine:
         biz_type = site_profile.get("business_type", "unknown")
         opp_type = opportunity.get("type", "")
         opp_topic = str(opportunity.get("topic", "")).lower()
-        site_keywords = [
-            str(k).lower()
-            for k in site_profile.get("core_keywords", [])
-        ]
+        site_keywords = [str(k).lower() for k in site_profile.get("core_keywords", [])]
 
         # Keyword overlap
         if site_keywords and opp_topic:
@@ -196,7 +196,9 @@ class ScoringEngine:
         factors: dict[str, float] = {}
 
         # Search volume / interest signal
-        search_volume = opportunity.get("search_volume", opportunity.get("trend_score", 50))
+        search_volume = opportunity.get(
+            "search_volume", opportunity.get("trend_score", 50)
+        )
         factors["search_interest"] = min(1.0, float(search_volume) / 100.0)
 
         # Content depth potential
@@ -246,7 +248,9 @@ class ScoringEngine:
         factors: dict[str, float] = {}
 
         # Mobile friendliness
-        factors["mobile_friendly"] = 1.0 if page_snapshot.get("is_mobile_friendly") else 0.3
+        factors["mobile_friendly"] = (
+            1.0 if page_snapshot.get("is_mobile_friendly") else 0.3
+        )
 
         # Core Web Vitals proxy
         lcp = page_snapshot.get("lcp_ms", 2500)
@@ -306,11 +310,17 @@ class ScoringEngine:
         factors["fit_level"] = level_scores.get(fit_level, 0.1)
 
         # Page type suitability
-        page_type = page_snapshot.get("template_type", page_snapshot.get("page_type", "unknown"))
+        page_type = page_snapshot.get(
+            "template_type", page_snapshot.get("page_type", "unknown")
+        )
         page_ad_scores = {
-            "content": 0.8, "blog": 0.8, "article": 0.8,
-            "category": 0.6, "home": 0.5,
-            "product": 0.35, "checkout": 0.1,
+            "content": 0.8,
+            "blog": 0.8,
+            "article": 0.8,
+            "category": 0.6,
+            "home": 0.5,
+            "product": 0.35,
+            "checkout": 0.1,
         }
         factors["page_type_suitability"] = page_ad_scores.get(page_type, 0.4)
 

@@ -16,10 +16,9 @@ key without a Custom Search CX) is treated as *not real*, never as real.
 from __future__ import annotations
 
 import os
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, Field
-
 
 SourceTier = Literal["real", "partial", "synthetic", "unknown"]
 
@@ -42,7 +41,7 @@ class DataProvenance(BaseModel):
 
     source_tier: SourceTier = Field(default="unknown", alias="sourceTier")
     provider: str = ""
-    evidence_at: Optional[str] = Field(default=None, alias="evidenceAt")
+    evidence_at: str | None = Field(default=None, alias="evidenceAt")
     is_fresh: bool = Field(default=False, alias="isFresh")
     gap_type: GapType = Field(default="unknown", alias="gapType")
     gap_summary: str = Field(default="", alias="gapSummary")
@@ -163,7 +162,12 @@ def build_data_trust_report() -> dict:
         "ecommerce": evaluate_ecommerce_source_provenance(),
     }
 
-    tier_counts: dict[str, int] = {"real": 0, "partial": 0, "synthetic": 0, "unknown": 0}
+    tier_counts: dict[str, int] = {
+        "real": 0,
+        "partial": 0,
+        "synthetic": 0,
+        "unknown": 0,
+    }
     weighted_sum = 0.0
     for provenance in sources.values():
         tier_counts[provenance.source_tier] += 1
@@ -198,7 +202,6 @@ def build_data_trust_report() -> dict:
 # Map api_source labels used elsewhere in the codebase to the provenance tier,
 # so legacy consumers can be migrated without changing their string contract.
 API_SOURCE_TO_TIER: dict[str, SourceTier] = {
-
     "google_custom_search": "real",
     "bing_web_search": "real",
     "jina_reader_api": "real",
@@ -206,4 +209,3 @@ API_SOURCE_TO_TIER: dict[str, SourceTier] = {
     "synthetic_fallback": "synthetic",
     "synthetic": "synthetic",
 }
-

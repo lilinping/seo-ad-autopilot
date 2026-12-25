@@ -1,4 +1,5 @@
 """Alembic migration environment — GAP-013."""
+
 from __future__ import annotations
 
 import os
@@ -18,19 +19,24 @@ config.set_main_option("sqlalchemy.url", database_url)
 
 # Import target metadata
 try:
-    import sys, pathlib
+    import pathlib
+    import sys
+
     sys.path.insert(0, str(pathlib.Path(__file__).parent.parent.parent.parent))
     from seo_ad_autopilot.models import Base
+
     target_metadata = Base.metadata
-except Exception:
+except ImportError:
     target_metadata = None
 
 
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url, target_metadata=target_metadata,
-        literal_binds=True, dialect_opts={"paramstyle": "named"},
+        url=url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
     )
     with context.begin_transaction():
         context.run_migrations()

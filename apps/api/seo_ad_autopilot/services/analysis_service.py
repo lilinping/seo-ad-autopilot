@@ -9,34 +9,41 @@ from __future__ import annotations
 import asyncio
 import time
 import uuid
-from typing import Any, Optional
+from typing import Any
+
+from sqlalchemy.exc import SQLAlchemyError
 
 
 class AnalysisService:
     """Orchestrates full-site SEO analysis pipeline."""
 
     def __init__(self, db=None, cache=None) -> None:
-        self._db    = db
+        self._db = db
         self._cache = cache
         self._tasks: dict[str, dict] = {}
 
     async def run(
         self,
         url: str,
-        agent_filter: Optional[list[str]] = None,
+        agent_filter: list[str] | None = None,
         dry_run: bool = False,
         locale: str = "en",
         timeout_sec: int = 120,
-        webhook_url: Optional[str] = None,
+        webhook_url: str | None = None,
     ) -> dict[str, Any]:
         """Run full analysis and return AnalysisReport dict."""
         task_id = str(uuid.uuid4())
-        self._tasks[task_id] = {"status": "running", "url": url, "started_at": time.time()}
+        self._tasks[task_id] = {
+            "status": "running",
+            "url": url,
+            "started_at": time.time(),
+        }
         # DB-005: persist task queue state (best-effort, non-fatal).
         self._persist_task(task_id, url, "running", 0, agent_filter, dry_run, locale)
 
         try:
             from ..agents.coordinator import CoordinatorAgent
+
             coordinator = CoordinatorAgent()
             report = await coordinator.async_analyze(
                 url=url,
@@ -47,7 +54,16 @@ class AnalysisService:
             )
             result = report.to_dict()
             self._tasks[task_id].update({"status": "complete", "result": result})
-            self._persist_task(task_id, url, "complete", 100, agent_filter, dry_run, locale, result=result)
+            self._persist_task(
+                task_id,
+                url,
+                "complete",
+                100,
+                agent_filter,
+                dry_run,
+                locale,
+                result=result,
+            )
 
             if webhook_url:
                 asyncio.create_task(self._notify_webhook(webhook_url, task_id, result))
@@ -55,7 +71,9 @@ class AnalysisService:
             return {"task_id": task_id, "status": "complete", **result}
         except Exception as exc:
             self._tasks[task_id].update({"status": "error", "error": str(exc)})
-            self._persist_task(task_id, url, "error", 0, agent_filter, dry_run, locale, error=str(exc))
+            self._persist_task(
+                task_id, url, "error", 0, agent_filter, dry_run, locale, error=str(exc)
+            )
             raise
 
     def _persist_task(
@@ -64,11 +82,11 @@ class AnalysisService:
         url: str,
         status: str,
         percent: int,
-        agent_filter: Optional[list[str]],
+        agent_filter: list[str] | None,
         dry_run: bool,
         locale: str,
-        result: Optional[dict] = None,
-        error: Optional[str] = None,
+        result: dict | None = None,
+        error: str | None = None,
     ) -> None:
         if not self._db:
             return
@@ -84,11 +102,11 @@ class AnalysisService:
                 result=result,
                 error=error,
             )
-        except Exception:
+        except (SQLAlchemyError, OSError, RuntimeError, TypeError, ValueError):
             # Persistence is auxiliary; never break the analysis flow.
             pass
 
-    def get_task(self, task_id: str) -> Optional[dict[str, Any]]:
+    def get_task(self, task_id: str) -> dict[str, Any] | None:
         task = self._tasks.get(task_id)
         if task is not None:
             return task
@@ -96,16 +114,20 @@ class AnalysisService:
         if self._db:
             try:
                 return self._db.get_analysis_task(task_id)
-            except Exception:
+            except (SQLAlchemyError, OSError, RuntimeError, TypeError, ValueError):
                 return None
         return None
-
 
     @staticmethod
     async def _notify_webhook(url: str, task_id: str, payload: dict) -> None:
         try:
             import httpx
+        except ImportError:
+            return
+        try:
             async with httpx.AsyncClient(timeout=10) as client:
-                await client.post(url, json={"task_id": task_id, "event": "complete", "data": payload})
-        except Exception:
+                await client.post(
+                    url, json={"task_id": task_id, "event": "complete", "data": payload}
+                )
+        except (httpx.HTTPError, httpx.InvalidURL, OSError, TypeError, ValueError):
             pass

@@ -16,7 +16,14 @@
 """
 
 from __future__ import annotations
-import argparse, getpass, json, os, shutil, subprocess, sys
+
+import argparse
+import getpass
+import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -27,10 +34,23 @@ def _c(s: str, code: str) -> str:
         return s
     return "\033[" + code + "m" + s + "\033[0m"
 
-def ok(m: str)   -> None: print(_c("  ✅  " + m, "32"))
-def warn(m: str) -> None: print(_c("  ⚠️   " + m, "33"))
-def err(m: str)  -> None: print(_c("  ❌  " + m, "31"))
-def info(m: str) -> None: print(_c("  ℹ️   " + m, "36"))
+
+def ok(m: str) -> None:
+    print(_c("  ✅  " + m, "32"))
+
+
+def warn(m: str) -> None:
+    print(_c("  ⚠️   " + m, "33"))
+
+
+def err(m: str) -> None:
+    print(_c("  ❌  " + m, "31"))
+
+
+def info(m: str) -> None:
+    print(_c("  ℹ️   " + m, "36"))
+
+
 def head(m: str) -> None:
     bar = "─" * 58
     print(_c("\n" + bar + "\n  " + m + "\n" + bar, "1"))
@@ -44,7 +64,9 @@ def ask(prompt: str, default: str = "", secret: bool = False) -> str:
     return val.strip() or default
 
 
-def run(cmd: list, check: bool = True, capture: bool = False) -> subprocess.CompletedProcess:
+def run(
+    cmd: list, check: bool = True, capture: bool = False
+) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, check=check, capture_output=capture, text=True)
 
 
@@ -110,10 +132,14 @@ def step_venv() -> Path:
         try:
             run(["pnpm", "install"], check=True)
             ok("Node.js 前端依赖安装完成")
-        except Exception as e:
-            warn(f"Node.js 前端依赖安装失败 ({e})，请在 apps/web 下手动运行 pnpm install")
+        except (OSError, subprocess.CalledProcessError) as e:
+            warn(
+                f"Node.js 前端依赖安装失败 ({e})，请在 apps/web 下手动运行 pnpm install"
+            )
     else:
-        warn("未找到 pnpm，跳过 Node.js 依赖安装。请在安装 Node.js 和 pnpm 后运行 pnpm install")
+        warn(
+            "未找到 pnpm，跳过 Node.js 依赖安装。请在安装 Node.js 和 pnpm 后运行 pnpm install"
+        )
     return venv
 
 
@@ -121,7 +147,7 @@ def step_venv() -> Path:
 def step_env(auto: bool) -> dict:
     head("Step 3/6  环境变量配置")
     env_p = Path(".env")
-    ex_p  = Path(".env.example")
+    ex_p = Path(".env.example")
 
     if not ex_p.exists():
         warn(".env.example 不存在，跳过配置")
@@ -143,13 +169,21 @@ def step_env(auto: bool) -> dict:
     if not auto:
         info("只需填写关键项，直接按 Enter 使用默认值\n")
         key_defs = [
-            ("OPENAI_API_KEY",         "OpenAI API Key",                True,  ""),
-            ("DATABASE_URL",           "数据库 URL",                    False,
-             "sqlite+aiosqlite:///./seo_ad_bot.db"),
-            ("REDIS_URL",              "Redis URL（空 = 内存缓存）",     False, ""),
-            ("SEO_AD_BOT_ENVIRONMENT", "运行环境（development/production）",
-             False, "development"),
-            ("SENTRY_DSN",             "Sentry DSN（可选，错误追踪）",   False, ""),
+            ("OPENAI_API_KEY", "OpenAI API Key", True, ""),
+            (
+                "DATABASE_URL",
+                "数据库 URL",
+                False,
+                "sqlite+aiosqlite:///./seo_ad_bot.db",
+            ),
+            ("REDIS_URL", "Redis URL（空 = 内存缓存）", False, ""),
+            (
+                "SEO_AD_BOT_ENVIRONMENT",
+                "运行环境（development/production）",
+                False,
+                "development",
+            ),
+            ("SENTRY_DSN", "Sentry DSN（可选，错误追踪）", False, ""),
         ]
         for key, label, secret, fallback in key_defs:
             cur = cfg.get(key, fallback)
@@ -185,6 +219,7 @@ def step_validate_key(cfg: dict) -> None:
         return
     try:
         import urllib.request
+
         req = urllib.request.Request(
             "https://api.openai.com/v1/models",
             headers={"Authorization": "Bearer " + key},
@@ -198,14 +233,14 @@ def step_validate_key(cfg: dict) -> None:
             err("API Key 无效（HTTP 401），请检查后重试")
         else:
             warn("OpenAI 返回 HTTP " + str(e.code) + "，请稍后验证")
-    except Exception as e:
+    except (OSError, ValueError, TypeError, AttributeError) as e:
         warn("无法连接 OpenAI（" + str(e) + "），请检查网络")
 
 
 # ── Step 5: 数据库初始化 ───────────────────────────────────────────────────────
 def step_db(venv: Path) -> None:
     head("Step 5/6  数据库初始化")
-    is_win  = sys.platform == "win32"
+    is_win = sys.platform == "win32"
     alembic = venv / ("Scripts/alembic.exe" if is_win else "bin/alembic")
     if not alembic.exists():
         warn("alembic 未找到，跳过；可手动运行: make db-migrate")
@@ -220,10 +255,13 @@ def step_db(venv: Path) -> None:
 # ── Step 6: 启动说明 ───────────────────────────────────────────────────────────
 def step_guide(venv: Path) -> None:
     head("Step 6/6  启动说明")
-    is_win   = sys.platform == "win32"
-    uvicorn  = str(venv / ("Scripts/uvicorn.exe" if is_win else "bin/uvicorn"))
-    activate = ("call " + str(venv) + r"\Scripts\activate.bat") if is_win \
-               else ("source " + str(venv) + "/bin/activate")
+    is_win = sys.platform == "win32"
+    uvicorn = str(venv / ("Scripts/uvicorn.exe" if is_win else "bin/uvicorn"))
+    activate = (
+        ("call " + str(venv) + r"\Scripts\activate.bat")
+        if is_win
+        else ("source " + str(venv) + "/bin/activate")
+    )
 
     print()
     ok("🎉 SEO-AD AutoPilot 配置完成！\n")
@@ -239,7 +277,7 @@ def step_guide(venv: Path) -> None:
         _c("  方式 3: 手动启动", "1"),
         "    " + activate,
         "    " + uvicorn + " apps.api.seo_ad_autopilot.app:create_app "
-                           "--factory --reload --port 8000",
+        "--factory --reload --port 8000",
         "",
         "  访问地址:",
         "    API:     http://127.0.0.1:8000",
@@ -260,7 +298,9 @@ def step_guide(venv: Path) -> None:
 # ── 主程序 ────────────────────────────────────────────────────────────────────
 def main() -> None:
     parser = argparse.ArgumentParser(description="SEO-AD AutoPilot 首次配置向导")
-    parser.add_argument("--auto", action="store_true", help="非交互模式，全部使用默认值")
+    parser.add_argument(
+        "--auto", action="store_true", help="非交互模式，全部使用默认值"
+    )
     args = parser.parse_args()
 
     print()
@@ -277,7 +317,7 @@ def main() -> None:
         sys.exit(1)
 
     venv = step_venv()
-    cfg  = step_env(auto=args.auto)
+    cfg = step_env(auto=args.auto)
     step_validate_key(cfg)
     step_db(venv)
     step_guide(venv)

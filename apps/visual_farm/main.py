@@ -3,13 +3,14 @@ from __future__ import annotations
 import secrets
 import struct
 import time
+import zlib
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlparse
-import zlib
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
+from playwright.sync_api import Error as PlaywrightError
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,21 +19,37 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class VisualFarmSettings(BaseSettings):
     """Runtime settings for the isolated browser process."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
 
     api_key: str = Field(default="", alias="SEO_AD_BOT_VISUAL_FARM_API_KEY")
-    artifact_dir: Path = Field(default=Path("var/visual-farm"), alias="SEO_AD_BOT_VISUAL_FARM_ARTIFACT_DIR")
-    public_base_url: str = Field(default="", alias="SEO_AD_BOT_VISUAL_FARM_PUBLIC_BASE_URL")
+    artifact_dir: Path = Field(
+        default=Path("var/visual-farm"), alias="SEO_AD_BOT_VISUAL_FARM_ARTIFACT_DIR"
+    )
+    public_base_url: str = Field(
+        default="", alias="SEO_AD_BOT_VISUAL_FARM_PUBLIC_BASE_URL"
+    )
     allowed_hosts: str = Field(default="", alias="SEO_AD_BOT_VISUAL_FARM_ALLOWED_HOSTS")
-    timeout_ms: int = Field(default=30000, alias="SEO_AD_BOT_VISUAL_FARM_BROWSER_TIMEOUT_MS")
-    readiness_cache_seconds: int = Field(default=30, alias="SEO_AD_BOT_VISUAL_FARM_READINESS_CACHE_SECONDS")
-    smoke_url: str = Field(default="about:blank", alias="SEO_AD_BOT_VISUAL_FARM_SMOKE_URL")
+    timeout_ms: int = Field(
+        default=30000, alias="SEO_AD_BOT_VISUAL_FARM_BROWSER_TIMEOUT_MS"
+    )
+    readiness_cache_seconds: int = Field(
+        default=30, alias="SEO_AD_BOT_VISUAL_FARM_READINESS_CACHE_SECONDS"
+    )
+    smoke_url: str = Field(
+        default="about:blank", alias="SEO_AD_BOT_VISUAL_FARM_SMOKE_URL"
+    )
 
     def host_is_allowed(self, target: str) -> bool:
         parsed = urlparse(target)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             return False
-        allowed = {value.strip().lower() for value in self.allowed_hosts.replace("\n", ",").split(",") if value.strip()}
+        allowed = {
+            value.strip().lower()
+            for value in self.allowed_hosts.replace("\n", ",").split(",")
+            if value.strip()
+        }
         return parsed.hostname.lower() in allowed
 
 
@@ -63,30 +80,42 @@ def _require_api_key(
     settings: VisualFarmSettings,
     presented: Annotated[str | None, Depends(_presented_key)],
 ) -> None:
-    if not settings.api_key or not presented or not secrets.compare_digest(settings.api_key, presented):
+    if (
+        not settings.api_key
+        or not presented
+        or not secrets.compare_digest(settings.api_key, presented)
+    ):
         raise HTTPException(status_code=401, detail="Visual farm API key is required")
 
 
-def _validate_targets(payload: VisualComparisonRequest, settings: VisualFarmSettings) -> tuple[str, str]:
+def _validate_targets(
+    payload: VisualComparisonRequest, settings: VisualFarmSettings
+) -> tuple[str, str]:
     baseline_url = str(payload.baseline_url or "").strip()
     preview_url = str(payload.preview_url or "").strip()
     if not baseline_url or not preview_url:
         raise HTTPException(status_code=422, detail="VISUAL_FARM_TARGETS_MISSING")
     if baseline_url == preview_url:
         raise HTTPException(status_code=422, detail="VISUAL_FARM_TARGETS_IDENTICAL")
-    if not settings.host_is_allowed(baseline_url) or not settings.host_is_allowed(preview_url):
+    if not settings.host_is_allowed(baseline_url) or not settings.host_is_allowed(
+        preview_url
+    ):
         raise HTTPException(status_code=422, detail="VISUAL_FARM_TARGET_NOT_ALLOWED")
     return baseline_url, preview_url
 
 
-def _capture_pair(baseline_url: str, preview_url: str, settings: VisualFarmSettings) -> tuple[bytes, bytes]:
+def _capture_pair(
+    baseline_url: str, preview_url: str, settings: VisualFarmSettings
+) -> tuple[bytes, bytes]:
     from playwright.sync_api import sync_playwright
 
     timeout = max(1000, int(settings.timeout_ms))
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         try:
-            page = browser.new_page(viewport={"width": 1440, "height": 1024}, device_scale_factor=1)
+            page = browser.new_page(
+                viewport={"width": 1440, "height": 1024}, device_scale_factor=1
+            )
             page.goto(baseline_url, wait_until="networkidle", timeout=timeout)
             baseline = page.screenshot(full_page=True, type="png")
             page.goto(preview_url, wait_until="networkidle", timeout=timeout)
@@ -107,7 +136,9 @@ def _probe_browser_runtime(settings: VisualFarmSettings) -> dict[str, object]:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         try:
-            page = browser.new_page(viewport={"width": 320, "height": 240}, device_scale_factor=1)
+            page = browser.new_page(
+                viewport={"width": 320, "height": 240}, device_scale_factor=1
+            )
             page.goto(smoke_url, wait_until="load", timeout=timeout)
             screenshot = page.screenshot(type="png")
             if not screenshot.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -138,9 +169,25 @@ def _decode_png(png: bytes) -> tuple[int, int, int, bytes]:
         chunk = png[offset + 8 : offset + 8 + length]
         offset += 12 + length
         if chunk_type == b"IHDR":
-            width, height, bit_depth, color_type, compression, filter_method, interlace = struct.unpack(">IIBBBBB", chunk)
-            if bit_depth != 8 or color_type not in {2, 6} or compression != 0 or filter_method != 0 or interlace != 0:
-                raise ValueError("Unsupported PNG format; expected non-interlaced 8-bit RGB/RGBA")
+            (
+                width,
+                height,
+                bit_depth,
+                color_type,
+                compression,
+                filter_method,
+                interlace,
+            ) = struct.unpack(">IIBBBBB", chunk)
+            if (
+                bit_depth != 8
+                or color_type not in {2, 6}
+                or compression != 0
+                or filter_method != 0
+                or interlace != 0
+            ):
+                raise ValueError(
+                    "Unsupported PNG format; expected non-interlaced 8-bit RGB/RGBA"
+                )
         elif chunk_type == b"IDAT":
             payload.extend(chunk)
         elif chunk_type == b"IEND":
@@ -159,9 +206,17 @@ def _decode_png(png: bytes) -> tuple[int, int, int, bytes]:
         source = raw[source_offset + 1 : source_offset + 1 + stride]
         target_offset = row * stride
         for column, value in enumerate(source):
-            left = decoded[target_offset + column - bytes_per_pixel] if column >= bytes_per_pixel else 0
+            left = (
+                decoded[target_offset + column - bytes_per_pixel]
+                if column >= bytes_per_pixel
+                else 0
+            )
             up = decoded[target_offset - stride + column] if row else 0
-            upper_left = decoded[target_offset - stride + column - bytes_per_pixel] if row and column >= bytes_per_pixel else 0
+            upper_left = (
+                decoded[target_offset - stride + column - bytes_per_pixel]
+                if row and column >= bytes_per_pixel
+                else 0
+            )
             if filter_type == 0:
                 decoded[target_offset + column] = value
             elif filter_type == 1:
@@ -174,14 +229,18 @@ def _decode_png(png: bytes) -> tuple[int, int, int, bytes]:
                 pa = abs(up - upper_left)
                 pb = abs(left - upper_left)
                 pc = abs(left + up - 2 * upper_left)
-                predictor = left if pa <= pb and pa <= pc else up if pb <= pc else upper_left
+                predictor = (
+                    left if pa <= pb and pa <= pc else up if pb <= pc else upper_left
+                )
                 decoded[target_offset + column] = (value + predictor) & 0xFF
             else:
                 raise ValueError("PNG uses an unsupported filter")
     return width, height, bytes_per_pixel, bytes(decoded)
 
 
-def _pixel_at(image: tuple[int, int, int, bytes], x: int, y: int) -> tuple[int, int, int, int]:
+def _pixel_at(
+    image: tuple[int, int, int, bytes], x: int, y: int
+) -> tuple[int, int, int, int]:
     width, height, bytes_per_pixel, data = image
     if x >= width or y >= height:
         return (255, 255, 255, 0)
@@ -205,7 +264,9 @@ def _compare_pngs(baseline: bytes, preview: bytes) -> dict[str, float | int]:
         for x in range(width):
             baseline_pixel = _pixel_at(baseline_image, x, y)
             preview_pixel = _pixel_at(preview_image, x, y)
-            channels = tuple(abs(left - right) for left, right in zip(baseline_pixel, preview_pixel))
+            channels = tuple(
+                abs(left - right) for left, right in zip(baseline_pixel, preview_pixel)
+            )
             compared_pixels += 1
             max_delta = max(channels)
             mismatch_pixels += int(max_delta > threshold_delta)
@@ -233,7 +294,9 @@ def create_app(settings: VisualFarmSettings | None = None) -> FastAPI:
     app = FastAPI(title="SEO-AD Visual Farm", version="1.0.0")
     readiness_cache: dict[str, object] = {"checkedAt": 0.0, "payload": None}
 
-    def require_api_key(presented: Annotated[str | None, Depends(_presented_key)]) -> None:
+    def require_api_key(
+        presented: Annotated[str | None, Depends(_presented_key)],
+    ) -> None:
         _require_api_key(settings, presented)
 
     def liveness_payload() -> dict[str, object]:
@@ -257,11 +320,26 @@ def create_app(settings: VisualFarmSettings | None = None) -> FastAPI:
         now = time.monotonic()
         cached_payload = readiness_cache.get("payload")
         cache_seconds = max(0, int(settings.readiness_cache_seconds))
-        if not force and isinstance(cached_payload, dict) and now - float(readiness_cache["checkedAt"]) < cache_seconds:
-            return JSONResponse(status_code=200 if cached_payload.get("status") == "ready" else 503, content=cached_payload)
+        if (
+            not force
+            and isinstance(cached_payload, dict)
+            and now - float(readiness_cache["checkedAt"]) < cache_seconds
+        ):
+            return JSONResponse(
+                status_code=200 if cached_payload.get("status") == "ready" else 503,
+                content=cached_payload,
+            )
         try:
             payload = _probe_browser_runtime(settings)
-        except Exception as exc:
+        except (
+            ImportError,
+            PlaywrightError,
+            RuntimeError,
+            ValueError,
+            OSError,
+            zlib.error,
+            struct.error,
+        ) as exc:
             payload = {
                 "status": "not_ready",
                 "provider": "seo-ad-visual-farm",
@@ -271,15 +349,28 @@ def create_app(settings: VisualFarmSettings | None = None) -> FastAPI:
                 "message": str(exc),
             }
         readiness_cache.update({"checkedAt": now, "payload": payload})
-        return JSONResponse(status_code=200 if payload.get("status") == "ready" else 503, content=payload)
+        return JSONResponse(
+            status_code=200 if payload.get("status") == "ready" else 503,
+            content=payload,
+        )
 
     @app.post("/", dependencies=[Depends(require_api_key)])
-    def compare(payload: VisualComparisonRequest, request: Request) -> dict[str, object]:
+    def compare(
+        payload: VisualComparisonRequest, request: Request
+    ) -> dict[str, object]:
         baseline_url, preview_url = _validate_targets(payload, settings)
         started = time.perf_counter()
         try:
             baseline, preview = _capture_pair(baseline_url, preview_url, settings)
-        except Exception as exc:
+        except (
+            ImportError,
+            PlaywrightError,
+            RuntimeError,
+            ValueError,
+            OSError,
+            zlib.error,
+            struct.error,
+        ) as exc:
             return {
                 "status": "failed",
                 "provider": "seo-ad-visual-farm",
@@ -294,7 +385,9 @@ def create_app(settings: VisualFarmSettings | None = None) -> FastAPI:
         (settings.artifact_dir / baseline_name).write_bytes(baseline)
         (settings.artifact_dir / preview_name).write_bytes(preview)
         comparison = _compare_pngs(baseline, preview)
-        base_url = settings.public_base_url.rstrip("/") or str(request.base_url).rstrip("/")
+        base_url = settings.public_base_url.rstrip("/") or str(request.base_url).rstrip(
+            "/"
+        )
         return {
             "status": "success",
             "provider": "seo-ad-visual-farm",
@@ -311,7 +404,9 @@ def create_app(settings: VisualFarmSettings | None = None) -> FastAPI:
 
     @app.get("/artifacts/{artifact_name}", dependencies=[Depends(require_api_key)])
     def artifact(artifact_name: str) -> FileResponse:
-        if Path(artifact_name).name != artifact_name or not artifact_name.endswith(".png"):
+        if Path(artifact_name).name != artifact_name or not artifact_name.endswith(
+            ".png"
+        ):
             raise HTTPException(status_code=404, detail="Artifact not found")
         artifact_path = settings.artifact_dir / artifact_name
         if not artifact_path.is_file():

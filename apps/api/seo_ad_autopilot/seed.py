@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from .models import SeedSite, SiteIntake
 
-
 DEMO_SITES: list[SeedSite] = [
     SeedSite(
         name="Aurora Shop",

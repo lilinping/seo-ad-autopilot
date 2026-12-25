@@ -31,13 +31,14 @@ def get_request_id() -> str:
 
 # ── Structured formatter ──────────────────────────────────────────────────────
 
+
 class _StructuredFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         base: dict[str, Any] = {
-            "ts":     self.formatTime(record, self.datefmt),
-            "level":  record.levelname,
+            "ts": self.formatTime(record, self.datefmt),
+            "level": record.levelname,
             "logger": record.name,
-            "msg":    record.getMessage(),
+            "msg": record.getMessage(),
         }
         rid = get_request_id()
         if rid:
@@ -64,6 +65,7 @@ def configure_structured_logging(level: str = "INFO") -> None:
 
 # ── Middleware ────────────────────────────────────────────────────────────────
 
+
 class RequestLoggerMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: ASGIApp, log_bodies: bool = False) -> None:
         super().__init__(app)
@@ -78,20 +80,35 @@ class RequestLoggerMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
         except Exception as exc:
             ms = round((time.perf_counter() - start) * 1000, 1)
-            self._logger.error(
+            self._logger.exception(
                 "Unhandled exception",
-                extra={"method": request.method, "path": request.url.path,
-                       "status": 500, "duration_ms": ms, "error": str(exc)},
-                exc_info=True,
+                extra={
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": 500,
+                    "duration_ms": ms,
+                    "error": str(exc),
+                },
             )
             _request_id_var.reset(token)
             raise
         ms = round((time.perf_counter() - start) * 1000, 1)
         status = response.status_code
-        lvl = logging.ERROR if status >= 500 else (logging.WARNING if status >= 400 else logging.INFO)
-        self._logger.log(lvl, f"{request.method} {request.url.path} -> {status}",
-                         extra={"method": request.method, "path": request.url.path,
-                                "status": status, "duration_ms": ms})
+        lvl = (
+            logging.ERROR
+            if status >= 500
+            else (logging.WARNING if status >= 400 else logging.INFO)
+        )
+        self._logger.log(
+            lvl,
+            f"{request.method} {request.url.path} -> {status}",
+            extra={
+                "method": request.method,
+                "path": request.url.path,
+                "status": status,
+                "duration_ms": ms,
+            },
+        )
         response.headers["X-Request-ID"] = request_id
         _request_id_var.reset(token)
         return response

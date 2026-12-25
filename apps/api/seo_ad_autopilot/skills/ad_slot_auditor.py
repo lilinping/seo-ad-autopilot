@@ -15,7 +15,6 @@ from typing import Any
 
 from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
 
-
 # ── Default exclusion zones (PRD §5.2) ──────────────────────────────────────
 
 DEFAULT_EXCLUSION_ZONES: list[dict[str, Any]] = [
@@ -138,7 +137,9 @@ class AdSlotAuditorSkill(Skill):
         start = time.time()
 
         url = skill_input.url or skill_input.params.get("url", "")
-        dom_snapshot = skill_input.params.get("dom_snapshot") or skill_input.context.get("dom_snapshot", {})
+        dom_snapshot = skill_input.params.get(
+            "dom_snapshot"
+        ) or skill_input.context.get("dom_snapshot", {})
         strategy = skill_input.params.get("strategy", "conservative")
         custom_exclusions = skill_input.params.get("exclude_selectors", [])
         page_type = skill_input.params.get("page_type", "unknown")
@@ -211,10 +212,16 @@ class AdSlotAuditorSkill(Skill):
                 execution_time_ms=execution_ms,
             )
 
-        except Exception as e:
+        except (
+            AttributeError,
+            LookupError,
+            TypeError,
+            ValueError,
+            ArithmeticError,
+        ) as e:
             return self._create_output(
                 success=False,
-                error=f"AdSlotAuditor failed: {str(e)}",
+                error=f"AdSlotAuditor failed: {e!s}",
                 execution_time_ms=int((time.time() - start) * 1000),
             )
 
@@ -223,7 +230,10 @@ class AdSlotAuditorSkill(Skill):
             "type": "object",
             "properties": {
                 "url": {"type": "string", "description": "Page URL"},
-                "dom_snapshot": {"type": "object", "description": "DOM structure snapshot"},
+                "dom_snapshot": {
+                    "type": "object",
+                    "description": "DOM structure snapshot",
+                },
                 "strategy": {
                     "type": "string",
                     "enum": ["aggressive", "moderate", "conservative"],
@@ -234,8 +244,14 @@ class AdSlotAuditorSkill(Skill):
                     "items": {"type": "string"},
                     "description": "Additional CSS selectors to exclude",
                 },
-                "page_type": {"type": "string", "description": "home|category|product|content|faq"},
-                "site_business": {"type": "string", "description": "ecommerce|content|saas|tool|local"},
+                "page_type": {
+                    "type": "string",
+                    "description": "home|category|product|content|faq",
+                },
+                "site_business": {
+                    "type": "string",
+                    "description": "ecommerce|content|saas|tool|local",
+                },
             },
             "required": [],
         }
@@ -256,11 +272,13 @@ class AdSlotAuditorSkill(Skill):
     def _build_exclusion_zones(self, custom: list[str]) -> list[dict[str, Any]]:
         zones = list(DEFAULT_EXCLUSION_ZONES)
         for sel in custom:
-            zones.append({
-                "selector": sel,
-                "reason": "User-specified exclusion",
-                "priority": "high",
-            })
+            zones.append(
+                {
+                    "selector": sel,
+                    "reason": "User-specified exclusion",
+                    "priority": "high",
+                }
+            )
         return zones
 
     def _scan_candidates(
@@ -273,7 +291,9 @@ class AdSlotAuditorSkill(Skill):
         candidates = []
 
         # If we have a real DOM snapshot with elements, use it
-        elements = dom_snapshot.get("elements", []) if isinstance(dom_snapshot, dict) else []
+        elements = (
+            dom_snapshot.get("elements", []) if isinstance(dom_snapshot, dict) else []
+        )
 
         if elements:
             for elem in elements:
@@ -288,14 +308,16 @@ class AdSlotAuditorSkill(Skill):
 
                 # Only consider block-level containers
                 if tag in ("div", "section", "article", "aside", "main"):
-                    candidates.append({
-                        "selector": selector,
-                        "tag": tag,
-                        "position_type": self._infer_position_type(selector, elem),
-                        "base_visibility": self._estimate_visibility(elem),
-                        "base_ux_impact": self._estimate_ux_impact(elem),
-                        "description": elem.get("class", selector),
-                    })
+                    candidates.append(
+                        {
+                            "selector": selector,
+                            "tag": tag,
+                            "position_type": self._infer_position_type(selector, elem),
+                            "base_visibility": self._estimate_visibility(elem),
+                            "base_ux_impact": self._estimate_ux_impact(elem),
+                            "description": elem.get("class", selector),
+                        }
+                    )
         else:
             # Fallback: use heuristic candidate selectors
             for c in _CANDIDATE_SELECTORS:
@@ -462,7 +484,9 @@ class AdSlotAuditorSkill(Skill):
             }
 
         avg_composite = sum(c["composite_score"] for c in viable) / len(viable)
-        avg_conversion_risk = sum(c["conversion_risk_score"] for c in viable) / len(viable)
+        avg_conversion_risk = sum(c["conversion_risk_score"] for c in viable) / len(
+            viable
+        )
 
         # Level A: content/news pages, high dwell, CTA separable
         if (

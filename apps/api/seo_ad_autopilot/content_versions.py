@@ -18,39 +18,43 @@ from __future__ import annotations
 
 import difflib
 import json
+import logging
 import os
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
 
 # ── Version data models ───────────────────────────────────────────────────────
+
 
 @dataclass
 class ContentVersion:
     """A single version snapshot of generated content."""
 
-    version_id:   str
-    content_id:   str
-    version:      str              # SemVer string: "1.0.0"
-    content:      dict[str, Any]   # {"markdown": "...", "html": "...", ...}
-    author:       str              # "agent" | "human" | user_id
-    created_at:   float            # Unix timestamp
-    change_note:  str = ""
-    metadata:     dict[str, Any] = field(default_factory=dict)
-    is_active:    bool = True      # current active version
+    version_id: str
+    content_id: str
+    version: str  # SemVer string: "1.0.0"
+    content: dict[str, Any]  # {"markdown": "...", "html": "...", ...}
+    author: str  # "agent" | "human" | user_id
+    created_at: float  # Unix timestamp
+    change_note: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+    is_active: bool = True  # current active version
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ContentVersion":
+    def from_dict(cls, data: dict[str, Any]) -> ContentVersion:
         return cls(**data)
 
 
 # ── Semantic version helpers ──────────────────────────────────────────────────
+
 
 def _parse_semver(version: str) -> tuple[int, int, int]:
     parts = version.split(".")
@@ -75,12 +79,16 @@ def _next_version(current: str, bump: str = "patch") -> str:
 
 # ── Content diff ──────────────────────────────────────────────────────────────
 
-def diff_content(old: dict[str, Any], new: dict[str, Any], field: str = "markdown") -> str:
+
+def diff_content(
+    old: dict[str, Any], new: dict[str, Any], field: str = "markdown"
+) -> str:
     """Return a unified diff of `field` between old and new versions."""
     old_text = str(old.get(field, "")).splitlines(keepends=True)
     new_text = str(new.get(field, "")).splitlines(keepends=True)
     diff = difflib.unified_diff(
-        old_text, new_text,
+        old_text,
+        new_text,
         fromfile=f"v_old/{field}",
         tofile=f"v_new/{field}",
         lineterm="",
@@ -89,6 +97,7 @@ def diff_content(old: dict[str, Any], new: dict[str, Any], field: str = "markdow
 
 
 # ── ContentVersionStore ───────────────────────────────────────────────────────
+
 
 class ContentVersionStore:
     """File-backed content version store with in-memory cache.
@@ -105,7 +114,6 @@ class ContentVersionStore:
         # `content_versions` table. When None, the store stays file-only.
         self._db = db
 
-
     # ── Private helpers ───────────────────────────────────────────────────────
 
     def _file(self, content_id: str) -> Path:
@@ -120,7 +128,7 @@ class ContentVersionStore:
             try:
                 raw = json.loads(fp.read_text(encoding="utf-8"))
                 versions = [ContentVersion.from_dict(v) for v in raw]
-            except Exception:
+            except (OSError, ValueError, TypeError, KeyError):
                 versions = []
         else:
             versions = []
@@ -144,7 +152,7 @@ class ContentVersionStore:
         author: str = "agent",
         bump: str = "patch",
         change_note: str = "",
-        metadata: Optional[dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> ContentVersion:
         """Save a new version of content. Returns the new ContentVersion."""
         versions = self._load(content_id)
@@ -160,15 +168,15 @@ class ContentVersionStore:
             new_version = "1.0.0"
 
         cv = ContentVersion(
-            version_id  = str(uuid.uuid4()),
-            content_id  = content_id,
-            version     = new_version,
-            content     = content,
-            author      = author,
-            created_at  = time.time(),
-            change_note = change_note,
-            metadata    = metadata or {},
-            is_active   = True,
+            version_id=str(uuid.uuid4()),
+            content_id=content_id,
+            version=new_version,
+            content=content,
+            author=author,
+            created_at=time.time(),
+            change_note=change_note,
+            metadata=metadata or {},
+            is_active=True,
         )
         versions.append(cv)
         self._cache[content_id] = versions
@@ -176,7 +184,7 @@ class ContentVersionStore:
         self._mirror_to_db(cv, versions)
         return cv
 
-    def _mirror_to_db(self, cv: "ContentVersion", versions: list["ContentVersion"]) -> None:
+    def _mirror_to_db(self, cv: ContentVersion, versions: list[ContentVersion]) -> None:
         """DB-004: mirror a saved version into the `content_versions` table.
 
         Best-effort: never break the file-backed flow if the DB is
@@ -193,20 +201,23 @@ class ContentVersionStore:
                     ContentVersionRow.content_id == cv.content_id,
                     ContentVersionRow.is_active.is_(True),
                 ).update({ContentVersionRow.is_active: False})
-                session.add(ContentVersionRow(
-                    version_id=cv.version_id,
-                    content_id=cv.content_id,
-                    version=cv.version,
-                    content_json=cv.content,
-                    author=cv.author,
-                    change_note=cv.change_note or None,
-                    metadata_json=cv.metadata or {},
-                    is_active=cv.is_active,
-                    created_at=cv.created_at,
-                ))
-        except Exception:
-            pass
-
+                session.add(
+                    ContentVersionRow(
+                        version_id=cv.version_id,
+                        content_id=cv.content_id,
+                        version=cv.version,
+                        content_json=cv.content,
+                        author=cv.author,
+                        change_note=cv.change_note or None,
+                        metadata_json=cv.metadata or {},
+                        is_active=cv.is_active,
+                        created_at=cv.created_at,
+                    )
+                )
+        except (SQLAlchemyError, OSError, RuntimeError, ImportError, TypeError):
+            logging.getLogger(__name__).warning(
+                "Could not mirror content version to database"
+            )
 
     async def history(
         self,
@@ -219,13 +230,13 @@ class ContentVersionStore:
         result = []
         for v in reversed(versions[-limit:]):
             entry = {
-                "version_id":  v.version_id,
-                "version":     v.version,
-                "author":      v.author,
-                "created_at":  v.created_at,
+                "version_id": v.version_id,
+                "version": v.version,
+                "author": v.author,
+                "created_at": v.created_at,
                 "change_note": v.change_note,
-                "is_active":   v.is_active,
-                "metadata":    v.metadata,
+                "is_active": v.is_active,
+                "metadata": v.metadata,
             }
             if include_content:
                 entry["content"] = v.content
@@ -235,8 +246,8 @@ class ContentVersionStore:
     async def get(
         self,
         content_id: str,
-        version: Optional[str] = None,
-    ) -> Optional[ContentVersion]:
+        version: str | None = None,
+    ) -> ContentVersion | None:
         """Get a specific version (default: active/latest)."""
         versions = self._load(content_id)
         if not versions:
@@ -256,7 +267,7 @@ class ContentVersionStore:
         version: str,
         author: str = "human",
         change_note: str = "",
-    ) -> Optional[ContentVersion]:
+    ) -> ContentVersion | None:
         """Roll back to a previous version (creates a new version entry)."""
         target = await self.get(content_id, version)
         if not target:
@@ -268,14 +279,17 @@ class ContentVersionStore:
             author=author,
             bump="patch",
             change_note=change_note or f"Rollback to {version}",
-            metadata={"rolled_back_from": version, "original_version_id": target.version_id},
+            metadata={
+                "rolled_back_from": version,
+                "original_version_id": target.version_id,
+            },
         )
 
     async def diff(
         self,
         content_id: str,
-        from_version: Optional[str] = None,
-        to_version: Optional[str] = None,
+        from_version: str | None = None,
+        to_version: str | None = None,
         field: str = "markdown",
     ) -> dict[str, Any]:
         """Compare two versions and return a unified diff."""
@@ -283,8 +297,10 @@ class ContentVersionStore:
         if len(versions) < 2:
             return {"diff": "", "error": "Not enough versions to diff"}
 
-        v_from = await self.get(content_id, from_version) if from_version else versions[-2]
-        v_to   = await self.get(content_id, to_version)   if to_version   else versions[-1]
+        v_from = (
+            await self.get(content_id, from_version) if from_version else versions[-2]
+        )
+        v_to = await self.get(content_id, to_version) if to_version else versions[-1]
 
         if not v_from or not v_to:
             return {"diff": "", "error": "Version not found"}
@@ -292,14 +308,14 @@ class ContentVersionStore:
         diff_text = diff_content(v_from.content, v_to.content, field)
         return {
             "from_version": v_from.version,
-            "to_version":   v_to.version,
-            "field":        field,
-            "diff":         diff_text,
-            "lines_added":   diff_text.count("\n+"),
+            "to_version": v_to.version,
+            "field": field,
+            "diff": diff_text,
+            "lines_added": diff_text.count("\n+"),
             "lines_removed": diff_text.count("\n-"),
         }
 
-    async def delete(self, content_id: str, version: Optional[str] = None) -> bool:
+    async def delete(self, content_id: str, version: str | None = None) -> bool:
         """Delete a specific version or all versions of a content_id."""
         versions = self._load(content_id)
         if version:
@@ -315,10 +331,10 @@ class ContentVersionStore:
 
 # ── Module-level default store ────────────────────────────────────────────────
 
-_default_store: Optional[ContentVersionStore] = None
+_default_store: ContentVersionStore | None = None
 
 
-def get_version_store(storage_path: Optional[str] = None) -> ContentVersionStore:
+def get_version_store(storage_path: str | None = None) -> ContentVersionStore:
     """Return the module-level default ContentVersionStore instance."""
     global _default_store
     if _default_store is None:

@@ -15,15 +15,15 @@ from .base import (
 
 class PubMaticPlatform(AdPlatform):
     """PubMatic - programmatic advertising platform."""
-    
+
     @property
     def name(self) -> str:
         return "PubMatic"
-    
+
     @property
     def platform_type(self) -> AdPlatformType:
         return AdPlatformType.PROGRAMMATIC
-    
+
     @property
     def supported_formats(self) -> list[AdFormat]:
         return [
@@ -31,14 +31,13 @@ class PubMaticPlatform(AdPlatform):
             AdFormat.NATIVE,
             AdFormat.VIDEO,
         ]
-    
+
     def is_suitable_for_site(self, site_profile: dict[str, Any]) -> AdRecommendation:
-        content_type = site_profile.get("content_type", "unknown")
         monthly_visits = site_profile.get("monthly_visits", 0)
-        
+
         confidence = 0.4
         reasons = []
-        
+
         if monthly_visits >= 50000:
             confidence = 0.7
             reasons = [
@@ -52,7 +51,7 @@ class PubMaticPlatform(AdPlatform):
             reasons.append("Can start with basic integration")
         else:
             reasons.append("Higher traffic recommended for better yields")
-        
+
         return AdRecommendation(
             platform=self.name,
             platform_type=self.platform_type,
@@ -65,7 +64,7 @@ class PubMaticPlatform(AdPlatform):
             ],
             estimated_rpm=12.0 if confidence > 0.5 else None,
         )
-    
+
     def get_integration_code(self, slot: AdSlot) -> str:
         return f"""<div id="pub-{slot.selector}" class="pub-ad-slot"></div>
 <script>
@@ -74,14 +73,14 @@ class PubMaticPlatform(AdPlatform):
   pubScript.async = true;
   document.body.appendChild(pubScript);
 </script>"""
-    
+
     def get_requirements(self) -> list[str]:
         return [
             "PubMatic account",
             "Header bidding setup",
             "Original content",
         ]
-    
+
     def get_policy_constraints(self) -> list[str]:
         return [
             "No incentivized traffic",

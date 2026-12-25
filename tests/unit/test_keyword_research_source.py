@@ -11,8 +11,10 @@ The correct behavior is to derive the source from each engine's actual
 config is only partially set.
 """
 
-from apps.api.seo_ad_autopilot.skills.keyword_research import KeywordResearchSkill
+from unittest.mock import patch
+
 from apps.api.seo_ad_autopilot.skills.base import SkillInput
+from apps.api.seo_ad_autopilot.skills.keyword_research import KeywordResearchSkill
 
 
 def _run(skill: KeywordResearchSkill) -> dict:
@@ -23,9 +25,12 @@ def _run(skill: KeywordResearchSkill) -> dict:
 
 def test_no_credentials_is_synthetic_fallback(monkeypatch):
     for key in (
-        "SEO_AD_BOT_GOOGLE_API_KEY", "GOOGLE_API_KEY",
-        "SEO_AD_BOT_GOOGLE_CX", "GOOGLE_CX",
-        "SEO_AD_BOT_BING_API_KEY", "BING_API_KEY",
+        "SEO_AD_BOT_GOOGLE_API_KEY",
+        "GOOGLE_API_KEY",
+        "SEO_AD_BOT_GOOGLE_CX",
+        "GOOGLE_CX",
+        "SEO_AD_BOT_BING_API_KEY",
+        "BING_API_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -37,7 +42,12 @@ def test_no_credentials_is_synthetic_fallback(monkeypatch):
 def test_google_key_without_cx_is_not_labeled_real(monkeypatch):
     """A Google API key with no CX must NOT be reported as real Google data."""
     monkeypatch.setenv("SEO_AD_BOT_GOOGLE_API_KEY", "test-google-key")
-    for key in ("SEO_AD_BOT_GOOGLE_CX", "GOOGLE_CX", "SEO_AD_BOT_BING_API_KEY", "BING_API_KEY"):
+    for key in (
+        "SEO_AD_BOT_GOOGLE_CX",
+        "GOOGLE_CX",
+        "SEO_AD_BOT_BING_API_KEY",
+        "BING_API_KEY",
+    ):
         monkeypatch.delenv(key, raising=False)
 
     result = _run(KeywordResearchSkill())
@@ -52,14 +62,27 @@ def test_google_key_with_cx_is_labeled_real(monkeypatch):
     for key in ("SEO_AD_BOT_BING_API_KEY", "BING_API_KEY"):
         monkeypatch.delenv(key, raising=False)
 
-    result = _run(KeywordResearchSkill())
+    with patch("apps.api.seo_ad_autopilot.search_engines.google.urlopen") as fetch:
+        fetch.return_value.__enter__.return_value.read.return_value = b'{"items": []}'
+        result = _run(KeywordResearchSkill())
+    fetch.assert_called()
     assert result["api_source"] == "google_custom_search"
 
 
 def test_bing_key_only_is_labeled_bing(monkeypatch):
-    for key in ("SEO_AD_BOT_GOOGLE_API_KEY", "GOOGLE_API_KEY", "SEO_AD_BOT_GOOGLE_CX", "GOOGLE_CX"):
+    for key in (
+        "SEO_AD_BOT_GOOGLE_API_KEY",
+        "GOOGLE_API_KEY",
+        "SEO_AD_BOT_GOOGLE_CX",
+        "GOOGLE_CX",
+    ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("SEO_AD_BOT_BING_API_KEY", "test-bing-key")
 
-    result = _run(KeywordResearchSkill())
+    with patch("apps.api.seo_ad_autopilot.search_engines.bing.urlopen") as fetch:
+        fetch.return_value.__enter__.return_value.read.return_value = (
+            b'{"webPages": {"value": []}}'
+        )
+        result = _run(KeywordResearchSkill())
+    fetch.assert_called()
     assert result["api_source"] == "bing_web_search"

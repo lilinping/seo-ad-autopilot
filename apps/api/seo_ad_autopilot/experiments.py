@@ -10,15 +10,15 @@ Inspired by OpenClaw's experimentation capabilities:
 from __future__ import annotations
 
 import hashlib
-import random
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 
 class ExperimentStatus(str, Enum):
     """Experiment status."""
+
     DRAFT = "draft"
     RUNNING = "running"
     PAUSED = "paused"
@@ -28,6 +28,7 @@ class ExperimentStatus(str, Enum):
 
 class ExperimentDimension(str, Enum):
     """Experiment dimensions."""
+
     AD_POSITION = "ad_position"
     AD_TYPE = "ad_type"
     AD_DENSITY = "ad_density"
@@ -38,6 +39,7 @@ class ExperimentDimension(str, Enum):
 @dataclass
 class ExperimentVariant:
     """An experiment variant."""
+
     variant_id: str
     name: str
     config: dict[str, Any]
@@ -47,6 +49,7 @@ class ExperimentVariant:
 @dataclass
 class ExperimentMetrics:
     """Experiment metrics."""
+
     impressions: int = 0
     clicks: int = 0
     ctr: float = 0.0
@@ -61,6 +64,7 @@ class ExperimentMetrics:
 @dataclass
 class ExperimentResult:
     """Experiment result."""
+
     variant_id: str
     metrics: ExperimentMetrics
     confidence: float = 0.0
@@ -70,23 +74,24 @@ class ExperimentResult:
 @dataclass
 class Experiment:
     """An A/B experiment."""
+
     experiment_id: str
     name: str
     dimension: ExperimentDimension
     status: ExperimentStatus = ExperimentStatus.DRAFT
     variants: list[ExperimentVariant] = field(default_factory=list)
-    start_time: Optional[datetime] = None
-    end_time: Optional[datetime] = None
+    start_time: datetime | None = None
+    end_time: datetime | None = None
     results: list[ExperimentResult] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
 class ABExperimentEngine:
     """A/B Experiment Engine."""
-    
+
     def __init__(self):
         self._experiments: dict[str, Experiment] = {}
-    
+
     def create_experiment(
         self,
         name: str,
@@ -95,7 +100,7 @@ class ABExperimentEngine:
     ) -> Experiment:
         """Create a new experiment."""
         experiment_id = f"exp_{hashlib.md5(name.encode()).hexdigest()[:8]}"
-        
+
         experiment_variants = [
             ExperimentVariant(
                 variant_id=f"variant_{i}",
@@ -105,50 +110,50 @@ class ABExperimentEngine:
             )
             for i, v in enumerate(variants)
         ]
-        
+
         experiment = Experiment(
             experiment_id=experiment_id,
             name=name,
             dimension=dimension,
             variants=experiment_variants,
         )
-        
+
         self._experiments[experiment_id] = experiment
         return experiment
-    
+
     def start_experiment(self, experiment_id: str) -> bool:
         """Start an experiment."""
         experiment = self._experiments.get(experiment_id)
         if not experiment:
             return False
-        
+
         experiment.status = ExperimentStatus.RUNNING
         experiment.start_time = datetime.now()
         return True
-    
+
     def pause_experiment(self, experiment_id: str) -> bool:
         """Pause an experiment."""
         experiment = self._experiments.get(experiment_id)
         if not experiment or experiment.status != ExperimentStatus.RUNNING:
             return False
-        
+
         experiment.status = ExperimentStatus.PAUSED
         return True
-    
+
     def complete_experiment(self, experiment_id: str) -> bool:
         """Complete an experiment."""
         experiment = self._experiments.get(experiment_id)
         if not experiment or experiment.status != ExperimentStatus.RUNNING:
             return False
-        
+
         experiment.status = ExperimentStatus.COMPLETED
         experiment.end_time = datetime.now()
-        
+
         # Determine winner
         self._determine_winner(experiment)
-        
+
         return True
-    
+
     def record_metrics(
         self,
         experiment_id: str,
@@ -159,29 +164,29 @@ class ABExperimentEngine:
         experiment = self._experiments.get(experiment_id)
         if not experiment:
             return False
-        
+
         result = ExperimentResult(
             variant_id=variant_id,
             metrics=ExperimentMetrics(**metrics),
         )
-        
+
         experiment.results.append(result)
         return True
-    
-    def get_experiment(self, experiment_id: str) -> Optional[Experiment]:
+
+    def get_experiment(self, experiment_id: str) -> Experiment | None:
         """Get an experiment."""
         return self._experiments.get(experiment_id)
-    
+
     def get_all_experiments(self) -> list[Experiment]:
         """Get all experiments."""
         return list(self._experiments.values())
-    
+
     def get_experiment_summary(self, experiment_id: str) -> dict[str, Any]:
         """Get experiment summary."""
         experiment = self._experiments.get(experiment_id)
         if not experiment:
             return {}
-        
+
         return {
             "experiment_id": experiment.experiment_id,
             "name": experiment.name,
@@ -189,22 +194,26 @@ class ABExperimentEngine:
             "status": experiment.status.value,
             "variants": len(experiment.variants),
             "results": len(experiment.results),
-            "start_time": experiment.start_time.isoformat() if experiment.start_time else None,
-            "end_time": experiment.end_time.isoformat() if experiment.end_time else None,
+            "start_time": experiment.start_time.isoformat()
+            if experiment.start_time
+            else None,
+            "end_time": experiment.end_time.isoformat()
+            if experiment.end_time
+            else None,
         }
-    
+
     def _determine_winner(self, experiment: Experiment) -> None:
         """Determine the winning variant."""
         if not experiment.results:
             return
-        
+
         # Group results by variant
         variant_results: dict[str, list[ExperimentResult]] = {}
         for result in experiment.results:
             if result.variant_id not in variant_results:
                 variant_results[result.variant_id] = []
             variant_results[result.variant_id].append(result)
-        
+
         # Calculate average metrics for each variant
         variant_scores: dict[str, float] = {}
         for variant_id, results in variant_results.items():
@@ -214,7 +223,7 @@ class ABExperimentEngine:
             avg_bounce = sum(r.metrics.bounce_rate for r in results) / len(results)
             score = avg_ctr * 0.4 + avg_rpm * 0.4 + (1 - avg_bounce) * 0.2
             variant_scores[variant_id] = score
-        
+
         # Find winner
         if variant_scores:
             winner_id = max(variant_scores, key=variant_scores.get)

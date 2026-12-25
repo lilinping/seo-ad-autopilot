@@ -218,12 +218,19 @@ from .rank_tracker import RankTrackerAgent
 from .competitor_analyst import CompetitorAnalystAgent
 
 __all__ = [
-    "AgentBase", "AgentRole", "DebateEngine",
+    "AgentBase",
+    "AgentRole",
+    "DebateEngine",
     "CoordinatorAgent",
     "PolicyGuardAgent",
-    "SnifferAgent", "QueryAgent", "StrategistAgent", "UXReviewerAgent",
-    "AIOOptimizerAgent", "GEOAgent",
-    "RankTrackerAgent", "CompetitorAnalystAgent",
+    "SnifferAgent",
+    "QueryAgent",
+    "StrategistAgent",
+    "UXReviewerAgent",
+    "AIOOptimizerAgent",
+    "GEOAgent",
+    "RankTrackerAgent",
+    "CompetitorAnalystAgent",
 ]
 ```
 
@@ -780,54 +787,54 @@ tests/
 **AgentRole 枚举**（当前完整版，11个角色）
 ```python
 class AgentRole(str, Enum):
-    COORDINATOR       = "coordinator"
-    SNIFFER           = "sniffer"
-    QUERY             = "query"
-    STRATEGIST        = "strategist"
-    UX_REVIEWER       = "ux_reviewer"
-    AIO_OPTIMIZER     = "aio_optimizer"
-    GEO               = "geo"
-    RANK_TRACKER      = "rank_tracker"
+    COORDINATOR = "coordinator"
+    SNIFFER = "sniffer"
+    QUERY = "query"
+    STRATEGIST = "strategist"
+    UX_REVIEWER = "ux_reviewer"
+    AIO_OPTIMIZER = "aio_optimizer"
+    GEO = "geo"
+    RANK_TRACKER = "rank_tracker"
     COMPETITOR_ANALYST = "competitor_analyst"
-    POLICY_GUARD      = "policy_guard"
+    POLICY_GUARD = "policy_guard"
     CONTENT_GENERATOR = "content_generator"
 ```
 
 **TaskStatus 枚举**
 ```python
 class TaskStatus(str, Enum):
-    QUEUED     = "queued"
-    RUNNING    = "running"
-    COMPLETED  = "completed"
-    FAILED     = "failed"
-    CANCELLED  = "cancelled"
-    PARTIAL    = "partial"   # 部分 Agent 完成，其余超时
+    QUEUED = "queued"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    PARTIAL = "partial"  # 部分 Agent 完成，其余超时
 ```
 
 **ContentType 枚举**
 ```python
 class ContentType(str, Enum):
-    FAQ        = "faq"
-    ARTICLE    = "article"
-    HOWTO      = "howto"
-    LISTICLE   = "listicle"
+    FAQ = "faq"
+    ARTICLE = "article"
+    HOWTO = "howto"
+    LISTICLE = "listicle"
     COMPARISON = "comparison"
-    REVIEW     = "review"
-    LANDING    = "landing"
+    REVIEW = "review"
+    LANDING = "landing"
 ```
 
 **AdPlatformType 枚举**（当前9个平台）
 ```python
 class AdPlatformType(str, Enum):
-    ADSENSE       = "adsense"
-    MEDIAVINE     = "mediavine"
-    ADTHRIVE      = "adthrive"
-    EZOIC         = "ezoic"
-    AMAZON_ADS    = "amazon_ads"
-    MONUMETRIC    = "monumetric"
-    PUBMATIC      = "pubmatic"
+    ADSENSE = "adsense"
+    MEDIAVINE = "mediavine"
+    ADTHRIVE = "adthrive"
+    EZOIC = "ezoic"
+    AMAZON_ADS = "amazon_ads"
+    MONUMETRIC = "monumetric"
+    PUBMATIC = "pubmatic"
     HEADER_BIDDING = "header_bidding"
-    CUSTOM        = "custom"
+    CUSTOM = "custom"
 ```
 
 ### 7.4 DebateEngine 辩论结果格式
@@ -1148,7 +1155,8 @@ if result is None:
 
 # 方式2: 一步包装（推荐）
 result = await cache.cached_call(
-    url=url, agent="sniffer",
+    url=url,
+    agent="sniffer",
     fn=lambda: sniffer.analyze(context),
 )
 ```

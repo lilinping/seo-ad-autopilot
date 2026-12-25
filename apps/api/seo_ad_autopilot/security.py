@@ -11,11 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 
 class Permission(str, Enum):
     """Permission types."""
+
     READ = "read"
     WRITE = "write"
     EXECUTE = "execute"
@@ -25,6 +26,7 @@ class Permission(str, Enum):
 
 class RiskLevel(str, Enum):
     """Risk levels for operations."""
+
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -34,6 +36,7 @@ class RiskLevel(str, Enum):
 @dataclass
 class SecurityPolicy:
     """Security policy configuration."""
+
     max_execution_time: int = 300  # seconds
     max_memory_mb: int = 512
     allowed_permissions: list[Permission] = field(default_factory=list)
@@ -44,6 +47,7 @@ class SecurityPolicy:
 @dataclass
 class AuditEntry:
     """Audit log entry."""
+
     timestamp: datetime
     action: str
     target: str
@@ -55,31 +59,31 @@ class AuditEntry:
 
 class SecuritySandbox:
     """Security sandbox for safe execution."""
-    
-    def __init__(self, policy: Optional[SecurityPolicy] = None):
+
+    def __init__(self, policy: SecurityPolicy | None = None):
         self._policy = policy or SecurityPolicy()
         self._audit_log: list[AuditEntry] = []
         self._permissions: dict[str, list[Permission]] = {}
-    
+
     def check_permission(self, user: str, permission: Permission) -> bool:
         """Check if user has permission."""
         user_perms = self._permissions.get(user, [])
         return permission in user_perms
-    
+
     def grant_permission(self, user: str, permission: Permission) -> None:
         """Grant permission to user."""
         if user not in self._permissions:
             self._permissions[user] = []
         if permission not in self._permissions[user]:
             self._permissions[user].append(permission)
-    
+
     def revoke_permission(self, user: str, permission: Permission) -> None:
         """Revoke permission from user."""
         if user in self._permissions:
             self._permissions[user] = [
                 p for p in self._permissions[user] if p != permission
             ]
-    
+
     def validate_operation(
         self,
         user: str,
@@ -92,17 +96,17 @@ class SecuritySandbox:
         if action in self._policy.require_approval_for:
             self._log_audit(user, action, target, risk_level, False)
             return False
-        
+
         # Check blocked domains
         for domain in self._policy.blocked_domains:
             if domain in target:
                 self._log_audit(user, action, target, risk_level, False)
                 return False
-        
+
         # Log and allow
         self._log_audit(user, action, target, risk_level, True)
         return True
-    
+
     def _log_audit(
         self,
         user: str,
@@ -121,10 +125,10 @@ class SecuritySandbox:
             allowed=allowed,
         )
         self._audit_log.append(entry)
-    
+
     def get_audit_log(
         self,
-        user: Optional[str] = None,
+        user: str | None = None,
         limit: int = 100,
     ) -> list[AuditEntry]:
         """Get audit log entries."""
@@ -132,7 +136,7 @@ class SecuritySandbox:
         if user:
             entries = [e for e in entries if e.user == user]
         return entries[-limit:]
-    
+
     def get_security_summary(self) -> dict[str, Any]:
         """Get security summary."""
         return {
@@ -140,7 +144,8 @@ class SecuritySandbox:
             "allowed_operations": sum(1 for e in self._audit_log if e.allowed),
             "denied_operations": sum(1 for e in self._audit_log if not e.allowed),
             "high_risk_operations": sum(
-                1 for e in self._audit_log
+                1
+                for e in self._audit_log
                 if e.risk_level in [RiskLevel.HIGH, RiskLevel.CRITICAL]
             ),
             "users_with_permissions": len(self._permissions),
@@ -156,14 +161,14 @@ def create_default_sandbox() -> SecuritySandbox:
         blocked_domains=["malware.com", "phishing.com"],
         require_approval_for=["deploy", "delete"],
     )
-    
+
     sandbox = SecuritySandbox(policy)
-    
+
     # Grant default permissions
     sandbox.grant_permission("system", Permission.READ)
     sandbox.grant_permission("system", Permission.WRITE)
     sandbox.grant_permission("system", Permission.EXECUTE)
     sandbox.grant_permission("admin", Permission.DEPLOY)
     sandbox.grant_permission("admin", Permission.DELETE)
-    
+
     return sandbox

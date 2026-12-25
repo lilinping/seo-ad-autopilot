@@ -9,61 +9,60 @@ Standard interface each adapter exposes:
 SearchResult fields: title, url, snippet, position, [feature], [source]
 """
 
+from .baidu import BaiduSearchEngine
 from .base import (
     SearchEngine,
-    SearchResult,
     SearchFeature,
     SearchProvider,
+    SearchResult,
 )
-
-from .google     import GoogleSearchEngine
-from .bing       import BingSearchEngine
-from .baidu      import BaiduSearchEngine
-from .yandex     import YandexSearchEngine
-from .chatgpt    import ChatGPTGEOEngine as ChatGPTSearchEngine
-from .claude     import ClaudeGEOEngine as ClaudeSearchEngine
-from .perplexity import PerplexityGEOEngine as PerplexitySearchEngine
+from .bing import BingSearchEngine
+from .chatgpt import ChatGPTGEOEngine as ChatGPTSearchEngine
 from .chinese_ai import DeepSeekGEOEngine as ChineseAISearchEngine
-from .qihoo360   import Qihoo360SearchEngine
-from .sogou      import SogouSearchEngine
-from .latest     import DuckDuckGoSearchEngine as LatestSearchEngine
+from .claude import ClaudeGEOEngine as ClaudeSearchEngine
+from .google import GoogleSearchEngine
+from .latest import DuckDuckGoSearchEngine as LatestSearchEngine
+from .perplexity import PerplexityGEOEngine as PerplexitySearchEngine
+from .qihoo360 import Qihoo360SearchEngine
+from .sogou import SogouSearchEngine
+from .yandex import YandexSearchEngine
 
 __all__ = [
-    # Base classes / models
-    "SearchEngine",
-    "SearchResult",
-    "SearchFeature",
-    "SearchProvider",
-    # Traditional search engines
-    "GoogleSearchEngine",
-    "BingSearchEngine",
     "BaiduSearchEngine",
-    "YandexSearchEngine",
+    "BingSearchEngine",
     # AI-powered search engines
     "ChatGPTSearchEngine",
-    "ClaudeSearchEngine",
-    "PerplexitySearchEngine",
     "ChineseAISearchEngine",
-    # Chinese traditional engines
-    "Qihoo360SearchEngine",
-    "SogouSearchEngine",
+    "ClaudeSearchEngine",
+    # Traditional search engines
+    "GoogleSearchEngine",
     # Latest / experimental
     "LatestSearchEngine",
+    "PerplexitySearchEngine",
+    # Chinese traditional engines
+    "Qihoo360SearchEngine",
+    # Base classes / models
+    "SearchEngine",
+    "SearchFeature",
+    "SearchProvider",
+    "SearchResult",
+    "SogouSearchEngine",
+    "YandexSearchEngine",
 ]
 
 # Convenience lookup: engine_name (lower) → class
 ENGINE_REGISTRY: dict[str, type] = {
-    "google":      GoogleSearchEngine,
-    "bing":        BingSearchEngine,
-    "baidu":       BaiduSearchEngine,
-    "yandex":      YandexSearchEngine,
-    "chatgpt":     ChatGPTSearchEngine,
-    "claude":      ClaudeSearchEngine,
-    "perplexity":  PerplexitySearchEngine,
-    "chinese_ai":  ChineseAISearchEngine,
-    "qihoo360":    Qihoo360SearchEngine,
-    "sogou":       SogouSearchEngine,
-    "latest":      LatestSearchEngine,
+    "google": GoogleSearchEngine,
+    "bing": BingSearchEngine,
+    "baidu": BaiduSearchEngine,
+    "yandex": YandexSearchEngine,
+    "chatgpt": ChatGPTSearchEngine,
+    "claude": ClaudeSearchEngine,
+    "perplexity": PerplexitySearchEngine,
+    "chinese_ai": ChineseAISearchEngine,
+    "qihoo360": Qihoo360SearchEngine,
+    "sogou": SogouSearchEngine,
+    "latest": LatestSearchEngine,
 }
 
 
@@ -73,7 +72,6 @@ def get_engine(name: str) -> "SearchEngine":
     if cls is None:
         available = list(ENGINE_REGISTRY)
         raise ValueError(
-            f"Unknown search engine {name!r}. "
-            f"Available engines: {available}"
+            f"Unknown search engine {name!r}. Available engines: {available}"
         )
     return cls()

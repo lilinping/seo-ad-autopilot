@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import time
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -43,7 +43,7 @@ class SearchQueryRequest(BaseModel):
 
 class AIVisibilityRequest(BaseModel):
     url: str
-    brand_name: Optional[str] = None
+    brand_name: str | None = None
     target_queries: list[str] = []
     engines: list[str] = ["chatgpt", "perplexity", "claude"]
 
@@ -59,11 +59,14 @@ class SERPRequest(BaseModel):
 def _load_engine(name: str):
     """Dynamically load a search-engine adapter class by name."""
     if name not in _ENGINE_MODULES:
-        raise ValueError(f"Unknown search engine: {name!r}. "
-                         f"Available: {list(_ENGINE_MODULES)}")
+        raise ValueError(
+            f"Unknown search engine: {name!r}. Available: {list(_ENGINE_MODULES)}"
+        )
     mod_name = _ENGINE_MODULES[name]
     # Relative import from search_engines sub-package
-    base_pkg = __name__.rsplit(".", 1)[0]          # seo_ad_autopilot.routers -> seo_ad_autopilot
+    base_pkg = __name__.rsplit(".", 1)[
+        0
+    ]  # seo_ad_autopilot.routers -> seo_ad_autopilot
     mod = importlib.import_module(f"{base_pkg}.search_engines.{mod_name}")
     # Find the engine class: any public class containing "Engine" or "Search"
     for attr in dir(mod):
@@ -84,7 +87,11 @@ async def multi_engine_query(request: SearchQueryRequest) -> dict[str, Any]:
             EngineClass = _load_engine(engine_name)
             engine = EngineClass()
             search_fn = getattr(engine, "search", None)
-            kwargs = dict(query=request.query, num_results=request.num_results, locale=request.locale)
+            kwargs = {
+                "query": request.query,
+                "num_results": request.num_results,
+                "locale": request.locale,
+            }
             if search_fn and asyncio.iscoroutinefunction(search_fn):
                 r = await search_fn(**kwargs)
             elif search_fn:
@@ -92,7 +99,15 @@ async def multi_engine_query(request: SearchQueryRequest) -> dict[str, Any]:
             else:
                 r = {"error": "search() not found on engine"}
             return engine_name, {"status": "ok", "results": r}
-        except Exception as exc:
+        except (
+            ImportError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+            AttributeError,
+            LookupError,
+        ) as exc:
             return engine_name, {"status": "error", "error": str(exc)}
 
     pairs = await asyncio.gather(*[_query_one(e) for e in request.engines])
@@ -155,7 +170,11 @@ async def fetch_serp(request: SERPRequest) -> dict[str, Any]:
         EngineClass = _load_engine(request.engine)
         engine = EngineClass()
         search_fn = getattr(engine, "search", None)
-        kwargs = dict(query=request.keyword, num_results=request.num_results, locale=request.locale)
+        kwargs = {
+            "query": request.keyword,
+            "num_results": request.num_results,
+            "locale": request.locale,
+        }
         if search_fn and asyncio.iscoroutinefunction(search_fn):
             results = await search_fn(**kwargs)
         elif search_fn:

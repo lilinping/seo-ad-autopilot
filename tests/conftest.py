@@ -9,13 +9,13 @@ Phase 1 P1 (GAP-010):
 from __future__ import annotations
 
 import asyncio
-import os
-from typing import AsyncGenerator, Generator
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 # ── Event-loop configuration ──────────────────────────────────────────────────
+
 
 @pytest.fixture(scope="session")
 def event_loop() -> Generator[asyncio.AbstractEventLoop, None, None]:
@@ -28,13 +28,20 @@ def event_loop() -> Generator[asyncio.AbstractEventLoop, None, None]:
 
 # ── Env-var fixtures ──────────────────────────────────────────────────────────
 
+
 @pytest.fixture(autouse=True)
 def _no_real_api_calls(monkeypatch) -> None:
     """Prevent accidental real API calls by removing credentials from env."""
     for key in (
-        "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY",
-        "DEEPSEEK_API_KEY", "DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD",
-        "SERPAPI_API_KEY", "AHREFS_API_KEY",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "DATAFORSEO_LOGIN",
+        "DATAFORSEO_PASSWORD",
+        "SERPAPI_API_KEY",
+        "AHREFS_API_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -55,7 +62,7 @@ def mock_anthropic_key(monkeypatch) -> str:
 
 @pytest.fixture
 def mock_dataforseo_creds(monkeypatch) -> dict:
-    monkeypatch.setenv("DATAFORSEO_LOGIN",    "test@example.com")
+    monkeypatch.setenv("DATAFORSEO_LOGIN", "test@example.com")
     monkeypatch.setenv("DATAFORSEO_PASSWORD", "test-password")
     return {"login": "test@example.com", "password": "test-password"}
 
@@ -69,6 +76,7 @@ def mock_serpapi_key(monkeypatch) -> str:
 
 # ── Sample data fixtures ──────────────────────────────────────────────────────
 
+
 @pytest.fixture
 def sample_url() -> str:
     return "https://example.com"
@@ -76,37 +84,39 @@ def sample_url() -> str:
 
 @pytest.fixture
 def sample_keywords() -> list[str]:
-    return ["seo optimization", "keyword research", "content marketing", "backlink building"]
+    return [
+        "seo optimization",
+        "keyword research",
+        "content marketing",
+        "backlink building",
+    ]
 
 
 @pytest.fixture
 def sample_site_context(sample_url):
     """Return a minimal SiteContext for agent tests."""
-    try:
-        import sys
-        sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent.parent / "apps" / "api"))
-        from seo_ad_autopilot.agents.base import SiteContext
-        return SiteContext(
-            url=sample_url,
-            raw_data={"title": "Example Domain", "meta_description": "Test site", "locale": "en"},
-        )
-    except Exception:
-        return MagicMock(url=sample_url, raw_data={})
+    from apps.api.seo_ad_autopilot.agents.base import SiteContext
+
+    return SiteContext(
+        url=sample_url,
+        raw_data={
+            "title": "Example Domain",
+            "meta_description": "Test site",
+            "locale": "en",
+        },
+    )
 
 
 @pytest.fixture
 def sample_skill_input(sample_url):
     """Return a minimal SkillInput for skill tests."""
-    try:
-        import sys
-        sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent.parent / "apps" / "api"))
-        from seo_ad_autopilot.skills.base import SkillInput
-        return SkillInput(url=sample_url, params={})
-    except Exception:
-        return MagicMock(url=sample_url, params={})
+    from apps.api.seo_ad_autopilot.skills.base import SkillInput
+
+    return SkillInput(url=sample_url, params={})
 
 
 # ── Mock LLM response factory ─────────────────────────────────────────────────
+
 
 def _make_llm_response(content: str = "Mock LLM response") -> MagicMock:
     mock = MagicMock()
@@ -144,15 +154,13 @@ def mock_httpx(monkeypatch) -> AsyncMock:
 
 # ── FastAPI test client ───────────────────────────────────────────────────────
 
+
 @pytest.fixture
 def api_client():
     """Return a FastAPI TestClient for smoke tests."""
-    try:
-        from fastapi.testclient import TestClient
-        import sys
-        sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent.parent / "apps" / "api"))
-        from seo_ad_autopilot.app import create_app
-        app = create_app()
-        return TestClient(app, raise_server_exceptions=False)
-    except Exception:
-        return None
+    from fastapi.testclient import TestClient
+
+    from apps.api.seo_ad_autopilot.app import create_app
+
+    app = create_app()
+    return TestClient(app, raise_server_exceptions=False)

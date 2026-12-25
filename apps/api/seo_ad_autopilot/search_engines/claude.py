@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from .base import (
     GEOOptimization,
     SearchEngine,
@@ -17,32 +15,32 @@ from .base import (
 
 class ClaudeGEOEngine(SearchEngine):
     """Claude as a generative search engine.
-    
+
     Optimizing for Claude means:
     - Creating content that Claude can understand and cite
     - Clear, well-structured information
     - Strong authority and trust signals
     """
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.CLAUDE
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "Claude"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         """Claude doesn't have a traditional search API for rankings.
-        
+
         Instead, we analyze how content appears in Claude responses.
         """
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         """Analyze how site content appears in Claude responses."""
         return SiteAnalysis(
@@ -51,7 +49,7 @@ class ClaudeGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         """Get Claude-specific GEO optimizations."""
         return GEOOptimization(
@@ -85,7 +83,7 @@ class ClaudeGEOEngine(SearchEngine):
             ],
             confidence=0.8,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         """Get Claude-specific GEO recommendations."""
         return [

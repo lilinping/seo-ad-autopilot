@@ -13,7 +13,12 @@ from apps.visual_farm.smoke import run_visual_farm_smoke
 def _png(red: int, green: int, blue: int) -> bytes:
     def chunk(kind: bytes, payload: bytes) -> bytes:
         checksum = zlib.crc32(kind + payload) & 0xFFFFFFFF
-        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", checksum)
+        return (
+            struct.pack(">I", len(payload))
+            + kind
+            + payload
+            + struct.pack(">I", checksum)
+        )
 
     header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
     return (
@@ -46,7 +51,9 @@ class VisualFarmSmokeTests(unittest.TestCase):
 
     @patch("apps.visual_farm.smoke._probe_browser_runtime")
     @patch("apps.visual_farm.smoke._capture_pair")
-    def test_success_writes_validated_artifacts_and_report(self, capture_pair, probe_browser) -> None:
+    def test_success_writes_validated_artifacts_and_report(
+        self, capture_pair, probe_browser
+    ) -> None:
         probe_browser.return_value = {"status": "ready", "chromiumReady": True}
         capture_pair.return_value = (_png(255, 255, 255), _png(255, 255, 255))
 
@@ -62,7 +69,9 @@ class VisualFarmSmokeTests(unittest.TestCase):
 
     @patch("apps.visual_farm.smoke._probe_browser_runtime")
     @patch("apps.visual_farm.smoke._capture_pair")
-    def test_diff_threshold_failure_keeps_artifacts_and_blocks_acceptance(self, capture_pair, probe_browser) -> None:
+    def test_diff_threshold_failure_keeps_artifacts_and_blocks_acceptance(
+        self, capture_pair, probe_browser
+    ) -> None:
         probe_browser.return_value = {"status": "ready", "chromiumReady": True}
         capture_pair.return_value = (_png(255, 255, 255), _png(0, 0, 0))
 
@@ -87,14 +96,22 @@ class VisualFarmSmokeTests(unittest.TestCase):
         self.assertEqual(report["stage"], "configuration")
         probe_browser.assert_not_called()
 
-    @patch("apps.visual_farm.smoke._probe_browser_runtime", side_effect=RuntimeError("browser missing"))
-    def test_missing_browser_is_a_retryable_readiness_failure(self, _probe_browser) -> None:
+    @patch(
+        "apps.visual_farm.smoke._probe_browser_runtime",
+        side_effect=RuntimeError("browser missing"),
+    )
+    def test_missing_browser_is_a_retryable_readiness_failure(
+        self, _probe_browser
+    ) -> None:
         report = self.run_smoke()
 
         self.assertEqual(report["status"], "failed")
         self.assertEqual(report["failureCode"], "VISUAL_FARM_CHROMIUM_UNAVAILABLE")
         self.assertTrue(report["retryable"])
-        self.assertEqual(json.loads(self.report_path.read_text(encoding="utf-8"))["message"], "browser missing")
+        self.assertEqual(
+            json.loads(self.report_path.read_text(encoding="utf-8"))["message"],
+            "browser missing",
+        )
 
 
 if __name__ == "__main__":

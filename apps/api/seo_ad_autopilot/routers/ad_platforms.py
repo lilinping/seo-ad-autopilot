@@ -11,7 +11,7 @@ Endpoints:
 from __future__ import annotations
 
 import time
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -20,6 +20,7 @@ router = APIRouter(prefix="/api/ads", tags=["ad-platforms"])
 
 
 # ── Request models ────────────────────────────────────────────────────────────
+
 
 class AdAnalysisRequest(BaseModel):
     url: str
@@ -37,7 +38,7 @@ class AdAnalysisRequest(BaseModel):
 class HeaderBiddingRequest(BaseModel):
     url: str
     ad_units: list[dict[str, Any]] = []
-    target_bidders: list[str] = []   # ["appnexus", "rubicon", "pubmatic", ...]
+    target_bidders: list[str] = []  # ["appnexus", "rubicon", "pubmatic", ...]
     currency: str = "USD"
     timeout_ms: int = 1000
 
@@ -51,18 +52,19 @@ class FloorPriceRequest(BaseModel):
 
 # ── Singleton discovery instance (module-level) ───────────────────────────────
 
+
 def _get_discovery():
     """Return a fully registered AdPlatformAutoDiscovery instance."""
     from ..ad_platforms import (
         AdPlatformAutoDiscovery,
         AdSensePlatform,
-        MediavinePlatform,
-        EzoicPlatform,
         AdThrivePlatform,
-        MonumetricPlatform,
-        PubMaticPlatform,
         AmazonAdsPlatform,
+        EzoicPlatform,
+        MediavinePlatform,
+        MonumetricPlatform,
         PrebidHeaderBiddingPlatform,
+        PubMaticPlatform,
     )
 
     discovery = AdPlatformAutoDiscovery()
@@ -78,6 +80,7 @@ def _get_discovery():
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
+
 
 @router.post("/analyze")
 async def analyze_ad_platforms(request: AdAnalysisRequest) -> dict[str, Any]:
@@ -134,7 +137,9 @@ async def get_platform(name: str) -> dict[str, Any]:
 
 
 @router.post("/header-bidding")
-async def generate_header_bidding_config(request: HeaderBiddingRequest) -> dict[str, Any]:
+async def generate_header_bidding_config(
+    request: HeaderBiddingRequest,
+) -> dict[str, Any]:
     """Generate Prebid.js header-bidding configuration."""
     from ..skills import HeaderBiddingConfigGeneratorSkill
     from ..skills.base import SkillInput

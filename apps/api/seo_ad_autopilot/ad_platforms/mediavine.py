@@ -15,15 +15,15 @@ from .base import (
 
 class MediavinePlatform(AdPlatform):
     """Mediavine - premium ad management for content creators."""
-    
+
     @property
     def name(self) -> str:
         return "Mediavine"
-    
+
     @property
     def platform_type(self) -> AdPlatformType:
         return AdPlatformType.PROGRAMMATIC
-    
+
     @property
     def supported_formats(self) -> list[AdFormat]:
         return [
@@ -32,14 +32,14 @@ class MediavinePlatform(AdPlatform):
             AdFormat.IN_ARTICLE,
             AdFormat.VIDEO,
         ]
-    
+
     def is_suitable_for_site(self, site_profile: dict[str, Any]) -> AdRecommendation:
         content_type = site_profile.get("content_type", "unknown")
         monthly_visits = site_profile.get("monthly_visits", 0)
-        
+
         confidence = 0.3
         reasons = []
-        
+
         if content_type == "content" and monthly_visits >= 50000:
             confidence = 0.9
             reasons = [
@@ -53,7 +53,7 @@ class MediavinePlatform(AdPlatform):
             reasons.append("Meets minimum traffic requirement")
         else:
             reasons.append("Requires 50k+ monthly sessions")
-        
+
         return AdRecommendation(
             platform=self.name,
             platform_type=self.platform_type,
@@ -67,7 +67,7 @@ class MediavinePlatform(AdPlatform):
             ],
             estimated_rpm=15.0 if confidence > 0.5 else None,
         )
-    
+
     def get_integration_code(self, slot: AdSlot) -> str:
         return f"""<div id="mp-{slot.selector}" class="mp-ad-slot"></div>
 <script>
@@ -78,7 +78,7 @@ class MediavinePlatform(AdPlatform):
     document.head.appendChild(script);
   }})();
 </script>"""
-    
+
     def get_requirements(self) -> list[str]:
         return [
             "50,000+ monthly sessions",
@@ -86,7 +86,7 @@ class MediavinePlatform(AdPlatform):
             "US-based traffic",
             "Good standing with ad networks",
         ]
-    
+
     def get_policy_constraints(self) -> list[str]:
         return [
             "No incentivized traffic",

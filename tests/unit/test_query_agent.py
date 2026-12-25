@@ -35,7 +35,11 @@ def test_query_agent_builds_content_opportunities_from_trend_data():
         url="https://example.com",
         raw_data={
             "trending_topics": [
-                {"topic": "ai search optimization", "growth": 68, "source": "dataforseo"}
+                {
+                    "topic": "ai search optimization",
+                    "growth": 68,
+                    "source": "dataforseo",
+                }
             ]
         },
     )

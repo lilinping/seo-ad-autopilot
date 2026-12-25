@@ -21,16 +21,17 @@ import json
 import subprocess
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
 
 
 class AdProduct(str, Enum):
     """Amazon Ads product types."""
+
     SPONSORED_PRODUCTS = "SPONSORED_PRODUCTS"
     SPONSORED_BRANDS = "SPONSORED_BRANDS"
     SPONSORED_DISPLAY = "SPONSORED_DISPLAY"
@@ -38,6 +39,7 @@ class AdProduct(str, Enum):
 
 class TimeUnit(str, Enum):
     """Report time unit."""
+
     DAILY = "DAILY"
     SUMMARY = "SUMMARY"
 
@@ -45,6 +47,7 @@ class TimeUnit(str, Enum):
 @dataclass
 class ReportMetadata:
     """Metadata from report-types .md file."""
+
     report_type_id: str
     ad_product: str
     group_by: list[str]
@@ -57,50 +60,72 @@ class ReportMetadata:
 
 class AmazonAdsReportSkill(Skill):
     """Skill for fetching Amazon Ads reports (SP/SB/SD).
-    
+
     Wraps the OpenClaw linkfox-amazon-ads-report skill.
     Follows the documented workflow from SKILL.md.
     """
-    
+
     # Path to the OpenClaw skill
-    SKILL_DIR = Path(__file__).parent.parent.parent.parent.parent / "OpenClaw" / "skills" / "linkfox-amazon-ads-report"
+    SKILL_DIR = (
+        Path(__file__).parent.parent.parent.parent.parent
+        / "OpenClaw"
+        / "skills"
+        / "linkfox-amazon-ads-report"
+    )
     SCRIPTS_DIR = SKILL_DIR / "scripts"
     REFERENCES_DIR = SKILL_DIR / "references"
-    
+
     @property
     def name(self) -> str:
         return "Amazon Ads Report"
-    
+
     @property
     def description(self) -> str:
         return (
             "Fetch Amazon Ads reports for SP/SB/SD. "
             "Wraps linkfox-amazon-ads-report skill from ClawHub."
         )
-    
+
     @property
     def category(self) -> SkillCategory:
         return SkillCategory.ECOMMERCE
-    
+
     @property
     def risk_level(self) -> SkillRiskLevel:
         return SkillRiskLevel.READ_ONLY
-    
+
     def validate_input(self, skill_input: SkillInput) -> bool:
         """Validate required parameters."""
         params = skill_input.params
         # reportTypeId is required, adProduct/groupBy/columns will be looked up from reference
         return "reportTypeId" in params and "profileId" in params
-    
+
     def get_input_schema(self) -> dict[str, Any]:
         return {
             "type": "object",
             "required": ["profileId", "reportTypeId"],
             "properties": {
-                "profileId": {"type": "integer", "description": "Amazon Ads profile ID"},
-                "region": {"type": "string", "default": "NA", "enum": ["NA", "EU", "FE"]},
-                "reportTypeId": {"type": "string", "description": "Report type (e.g. spCampaigns)"},
-                "adProduct": {"type": "string", "enum": ["SPONSORED_PRODUCTS", "SPONSORED_BRANDS", "SPONSORED_DISPLAY"]},
+                "profileId": {
+                    "type": "integer",
+                    "description": "Amazon Ads profile ID",
+                },
+                "region": {
+                    "type": "string",
+                    "default": "NA",
+                    "enum": ["NA", "EU", "FE"],
+                },
+                "reportTypeId": {
+                    "type": "string",
+                    "description": "Report type (e.g. spCampaigns)",
+                },
+                "adProduct": {
+                    "type": "string",
+                    "enum": [
+                        "SPONSORED_PRODUCTS",
+                        "SPONSORED_BRANDS",
+                        "SPONSORED_DISPLAY",
+                    ],
+                },
                 "groupBy": {"type": "array", "items": {"type": "string"}},
                 "columns": {"type": "array", "items": {"type": "string"}},
                 "startDate": {"type": "string", "format": "date"},
@@ -111,33 +136,33 @@ class AmazonAdsReportSkill(Skill):
                 "pollInterval": {"type": "integer", "default": 30},
             },
         }
-    
+
     def execute(self, skill_input: SkillInput) -> SkillOutput:
         """Execute the report fetch following the documented workflow."""
         start_time = time.time()
         params = skill_input.params
-        
+
         try:
             # Step 1: Get report metadata from reference
             report_type_id = params["reportTypeId"]
             ad_product = params.get("adProduct")
-            
+
             metadata = self.get_report_metadata(report_type_id, ad_product)
             if not metadata:
                 return self._create_output(
                     success=False,
                     error=f"Report type not found: {report_type_id}",
                 )
-            
+
             # Step 2: Apply defaults per SKILL.md
             ad_product = metadata.ad_product
             group_by = params.get("groupBy") or metadata.group_by[:1]
-            
+
             # Determine timeUnit based on date span
             start_date = params.get("startDate", "")
             end_date = params.get("endDate", "")
             time_unit = params.get("timeUnit")
-            
+
             if not time_unit and start_date and end_date:
                 try:
                     start = datetime.strptime(start_date, "%Y-%m-%d")
@@ -148,12 +173,12 @@ class AmazonAdsReportSkill(Skill):
                     time_unit = "SUMMARY"
             else:
                 time_unit = time_unit or "SUMMARY"
-            
+
             # Step 3: Construct columns with defaults
             columns = params.get("columns")
             if not columns:
                 columns = self._build_default_columns(metadata, time_unit, params)
-            
+
             # Step 4: Build the request payload
             payload = {
                 "profileId": params["profileId"],
@@ -168,16 +193,16 @@ class AmazonAdsReportSkill(Skill):
                 "maxAttempts": params.get("maxAttempts", 20),
                 "pollInterval": params.get("pollInterval", 30),
             }
-            
+
             # Add filters if provided
             if params.get("filters"):
                 payload["filters"] = params["filters"]
-            
+
             # Step 5: Call get_report.py
             result = self._call_get_report(payload)
-            
+
             elapsed_ms = int((time.time() - start_time) * 1000)
-            
+
             if result.get("success"):
                 return self._create_output(
                     success=True,
@@ -188,7 +213,9 @@ class AmazonAdsReportSkill(Skill):
                         "endDate": result.get("endDate"),
                         "downloadPath": result.get("downloadPath"),
                         "extractedFileHttpUrl": result.get("extractedFileHttpUrl"),
-                        "extractedFileHttpServeSeconds": result.get("extractedFileHttpServeSeconds", 300),
+                        "extractedFileHttpServeSeconds": result.get(
+                            "extractedFileHttpServeSeconds", 300
+                        ),
                     },
                     execution_time_ms=elapsed_ms,
                 )
@@ -203,15 +230,15 @@ class AmazonAdsReportSkill(Skill):
                     },
                     execution_time_ms=elapsed_ms,
                 )
-        
-        except Exception as e:
+
+        except (subprocess.SubprocessError, OSError, TypeError, ValueError) as e:
             elapsed_ms = int((time.time() - start_time) * 1000)
             return self._create_output(
                 success=False,
                 error=str(e),
                 execution_time_ms=elapsed_ms,
             )
-    
+
     def _build_default_columns(
         self,
         metadata: ReportMetadata,
@@ -220,13 +247,13 @@ class AmazonAdsReportSkill(Skill):
     ) -> list[str]:
         """Build default columns based on metadata and user intent."""
         columns = []
-        
+
         # Time dimension
         if time_unit == "DAILY":
             columns.append("date")
         else:
             columns.extend(["startDate", "endDate"])
-        
+
         # Primary key fields based on groupBy
         if "campaign" in metadata.group_by:
             columns.extend(["campaignId", "campaignName"])
@@ -238,43 +265,51 @@ class AmazonAdsReportSkill(Skill):
             columns.extend(["adGroupId", "adGroupName"])
         elif "keyword" in metadata.group_by:
             columns.extend(["keyword", "matchType"])
-        
+
         # Base metrics (always include if available)
         base_metrics = ["impressions", "clicks", "cost"]
         for metric in base_metrics:
             if metric in metadata.base_metrics:
                 columns.append(metric)
-        
+
         # Attribution metrics (only if user mentions sales/conversion/ROI/ACOS)
         user_intent = str(params).lower()
         attribution_keywords = ["sales", "转化", "roi", "acos", "roas", "purchases"]
         if any(kw in user_intent for kw in attribution_keywords):
-            attribution_metrics = ["sales7d", "purchases7d", "acosClicks7d", "roasClicks7d"]
+            attribution_metrics = [
+                "sales7d",
+                "purchases7d",
+                "acosClicks7d",
+                "roasClicks7d",
+            ]
             for metric in attribution_metrics:
                 if metric in metadata.base_metrics:
                     columns.append(metric)
-        
+
         return columns
-    
+
     def _call_get_report(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Call the get_report.py script."""
         script_path = self.SCRIPTS_DIR / "get_report.py"
-        
+
         if not script_path.exists():
             return {"error": f"Script not found: {script_path}"}
-        
+
         try:
             proc = subprocess.run(
                 ["python3", str(script_path), json.dumps(payload)],
                 capture_output=True,
+                check=False,
                 text=True,
                 timeout=900,  # 15 minutes max
             )
-            
+
             # Exit code 42 = dependency missing
             if proc.returncode == 42:
-                return {"error": "DEPENDENCY_MISSING: linkfox-amazon-ads-auth not installed"}
-            
+                return {
+                    "error": "DEPENDENCY_MISSING: linkfox-amazon-ads-auth not installed"
+                }
+
             # Exit code 2 = STILL_PROCESSING
             if proc.returncode == 2:
                 try:
@@ -288,71 +323,75 @@ class AmazonAdsReportSkill(Skill):
                     }
                 except json.JSONDecodeError:
                     return {"error": proc.stdout or proc.stderr}
-            
+
             # Parse response
             try:
                 data = json.loads(proc.stdout)
             except json.JSONDecodeError:
                 return {"error": f"Invalid response: {proc.stdout[:500]}"}
-            
+
             return data
-        
+
         except subprocess.TimeoutExpired:
             return {"error": "Script timed out after 15 minutes"}
         except FileNotFoundError:
             return {"error": "Python3 not found in PATH"}
-    
-    def get_report_types(self, ad_product: Optional[str] = None) -> dict[str, list[str]]:
+
+    def get_report_types(self, ad_product: str | None = None) -> dict[str, list[str]]:
         """List available report types from references."""
         ref_dir = self.REFERENCES_DIR / "report-types"
-        
+
         if not ref_dir.exists():
             return {}
-        
+
         result = {}
         for product_dir in ref_dir.iterdir():
             if not product_dir.is_dir():
                 continue
             if ad_product and product_dir.name.upper() != ad_product.upper():
                 continue
-            
+
             report_types = []
             for md_file in product_dir.glob("*.md"):
                 if md_file.stem != "index":
                     report_types.append(md_file.stem)
-            
+
             if report_types:
                 result[product_dir.name] = sorted(report_types)
-        
+
         return result
-    
-    def get_report_metadata(self, report_type_id: str, ad_product: Optional[str] = None) -> Optional[ReportMetadata]:
+
+    def get_report_metadata(
+        self, report_type_id: str, ad_product: str | None = None
+    ) -> ReportMetadata | None:
         """Get metadata for a specific report type from references."""
         ref_dir = self.REFERENCES_DIR / "report-types"
-        
+
         # Try to find the report type in any ad product directory
         for product_dir in ref_dir.iterdir():
             if not product_dir.is_dir():
                 continue
             if ad_product and product_dir.name.upper() != ad_product.upper():
                 continue
-            
+
             md_file = product_dir / f"{report_type_id}.md"
             if md_file.exists():
                 return self._parse_report_metadata(md_file, report_type_id)
-        
+
         return None
-    
-    def _parse_report_metadata(self, md_file: Path, report_type_id: str) -> Optional[ReportMetadata]:
+
+    def _parse_report_metadata(
+        self, md_file: Path, report_type_id: str
+    ) -> ReportMetadata | None:
         """Parse report metadata from .md file."""
         try:
             content = md_file.read_text()
             lines = content.split("\n")
-            
+
             # Parse frontmatter
             in_frontmatter = False
             frontmatter_lines = []
-            
+
             for line in lines:
                 if line.strip() == "---":
                     if in_frontmatter:
@@ -361,7 +400,7 @@ class AmazonAdsReportSkill(Skill):
                     continue
                 if in_frontmatter:
                     frontmatter_lines.append(line)
-            
+
             # Parse key-value pairs
             metadata_dict = {}
             for line in frontmatter_lines:
@@ -375,7 +414,7 @@ class AmazonAdsReportSkill(Skill):
                         except json.JSONDecodeError:
                             pass
                     metadata_dict[key] = value
-            
+
             # Parse Base Metrics table
             base_metrics = []
             in_metrics_table = False
@@ -384,13 +423,17 @@ class AmazonAdsReportSkill(Skill):
                     in_metrics_table = True
                     continue
                 if in_metrics_table:
-                    if line.startswith("|") and "Column" not in line and "---" not in line:
+                    if (
+                        line.startswith("|")
+                        and "Column" not in line
+                        and "---" not in line
+                    ):
                         parts = [p.strip() for p in line.split("|")]
                         if len(parts) >= 2 and parts[1]:
                             base_metrics.append(parts[1])
-                    elif line.startswith("#") or line.startswith("##"):
+                    elif line.startswith("#"):
                         break
-            
+
             return ReportMetadata(
                 report_type_id=report_type_id,
                 ad_product=metadata_dict.get("adProduct", ""),
@@ -400,31 +443,32 @@ class AmazonAdsReportSkill(Skill):
                 date_range=metadata_dict.get("dateRange", {}),
                 base_metrics=base_metrics,
             )
-        
-        except Exception:
+
+        except (OSError, TypeError, ValueError, LookupError):
             return None
-    
+
     def list_authorized_stores(self) -> dict[str, Any]:
         """List authorized stores using linkfox-amazon-ads-auth."""
         auth_skill_dir = self.SKILL_DIR.parent / "linkfox-amazon-ads-auth"
         script_path = auth_skill_dir / "scripts" / "authorized_stores.py"
-        
+
         if not script_path.exists():
             return {"error": "linkfox-amazon-ads-auth not installed"}
-        
+
         try:
             proc = subprocess.run(
                 ["python3", str(script_path)],
                 capture_output=True,
+                check=False,
                 text=True,
                 timeout=30,
             )
-            
+
             try:
                 return json.loads(proc.stdout)
             except json.JSONDecodeError:
                 return {"error": f"Invalid response: {proc.stdout[:500]}"}
-        
+
         except subprocess.TimeoutExpired:
             return {"error": "Script timed out"}
         except FileNotFoundError:

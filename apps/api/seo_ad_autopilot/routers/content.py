@@ -10,7 +10,7 @@ Endpoints:
 from __future__ import annotations
 
 import time
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -30,14 +30,16 @@ class GenerateRequest(BaseModel):
 
 class SchemaRequest(BaseModel):
     url: str
-    content_type: Literal["article", "faq", "howto", "product", "local_business"] = "article"
+    content_type: Literal["article", "faq", "howto", "product", "local_business"] = (
+        "article"
+    )
     metadata: dict[str, Any] = {}
 
 
 class ContentDecayRequest(BaseModel):
     url: str
-    published_date: Optional[str] = None
-    content: Optional[str] = None
+    published_date: str | None = None
+    content: str | None = None
 
 
 class AIOEnrichRequest(BaseModel):
@@ -141,7 +143,13 @@ async def aio_optimize_content(request: AIOEnrichRequest) -> dict[str, Any]:
 
         if request.enhance_eeat:
             skill = EEATEnhancerSkill()
-            inp = SkillInput(url="", params={"content": request.content, "keywords": request.target_keywords})
+            inp = SkillInput(
+                url="",
+                params={
+                    "content": request.content,
+                    "keywords": request.target_keywords,
+                },
+            )
             r = await skill.execute(inp)
             results["eeat"] = r.data if hasattr(r, "data") else r
 

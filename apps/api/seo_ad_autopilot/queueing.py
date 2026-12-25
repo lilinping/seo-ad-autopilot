@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import json
 import socket
-from dataclasses import dataclass
 from collections import deque
-from datetime import datetime, timezone, timedelta
-from typing import Any, Deque, Optional
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Any
 from urllib.parse import urlparse
 
 from sqlalchemy import select
@@ -37,14 +37,16 @@ class WorkerJob:
         }
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "WorkerJob":
+    def from_dict(cls, raw: dict[str, Any]) -> WorkerJob:
         return cls(
             job_id=str(raw.get("jobId") or raw.get("job_id") or new_id("job")),
             project_id=str(raw.get("projectId") or raw.get("project_id") or ""),
             task_id=str(raw.get("taskId") or raw.get("task_id") or ""),
             stage=str(raw.get("stage") or ""),
             payload=dict(raw.get("payload") or {}),
-            status=WorkerJobStatus(str(raw.get("status") or WorkerJobStatus.queued.value)),
+            status=WorkerJobStatus(
+                str(raw.get("status") or WorkerJobStatus.queued.value)
+            ),
         )
 
 
@@ -64,7 +66,7 @@ class BaseJobQueue:
 
 class MemoryJobQueue(BaseJobQueue):
     def __init__(self) -> None:
-        self._items: Deque[WorkerJob] = deque()
+        self._items: deque[WorkerJob] = deque()
         self._active: set[str] = set()
 
     def enqueue(self, job: WorkerJob, delay_seconds: int = 0) -> bool:
@@ -81,7 +83,7 @@ class MemoryJobQueue(BaseJobQueue):
 
     def claim(self, limit: int = 50) -> list[WorkerJob]:
         claimed: list[WorkerJob] = []
-        pending: Deque[WorkerJob] = deque()
+        pending: deque[WorkerJob] = deque()
         now = utcnow()
         while self._items and len(claimed) < limit:
             job = self._items.popleft()
@@ -124,7 +126,9 @@ class DatabaseJobQueue(BaseJobQueue):
                     JobQueueRow.project_id == job.project_id,
                     JobQueueRow.task_id == job.task_id,
                     JobQueueRow.stage == job.stage,
-                    JobQueueRow.status.in_([WorkerJobStatus.queued.value, WorkerJobStatus.claimed.value]),
+                    JobQueueRow.status.in_(
+                        [WorkerJobStatus.queued.value, WorkerJobStatus.claimed.value]
+                    ),
                 )
             ).first()
             if existing is not None:
@@ -147,7 +151,10 @@ class DatabaseJobQueue(BaseJobQueue):
         with self.database.session() as session:
             rows = session.scalars(
                 select(JobQueueRow)
-                .where(JobQueueRow.status == WorkerJobStatus.queued.value, JobQueueRow.ready_at <= utcnow())
+                .where(
+                    JobQueueRow.status == WorkerJobStatus.queued.value,
+                    JobQueueRow.ready_at <= utcnow(),
+                )
                 .order_by(JobQueueRow.ready_at.asc(), JobQueueRow.created_at.asc())
                 .limit(limit)
             ).all()
@@ -209,14 +216,16 @@ class RedisClient:
         return b"$%d\r\n%b\r\n" % (len(data), data)
 
     def _command(self, *parts: Any) -> Any:
-        payload = [f"*{len(parts)}\r\n".encode("utf-8")]
+        payload = [f"*{len(parts)}\r\n".encode()]
         for part in parts:
             if part is None:
                 payload.append(b"$-1\r\n")
                 continue
             data = part if isinstance(part, bytes) else str(part).encode("utf-8")
             payload.append(b"$%d\r\n%b\r\n" % (len(data), data))
-        with socket.create_connection((self.host, self.port), timeout=self.timeout) as sock:
+        with socket.create_connection(
+            (self.host, self.port), timeout=self.timeout
+        ) as sock:
             sock.settimeout(self.timeout)
             if self.password:
                 self._read_response(sock, b"AUTH", self.password)
@@ -237,7 +246,7 @@ class RedisClient:
 
     def _read_response(self, sock, *args) -> Any:
         if args:
-            command = [f"*{len(args)}\r\n".encode("utf-8")]
+            command = [f"*{len(args)}\r\n".encode()]
             for arg in args:
                 data = arg if isinstance(arg, bytes) else str(arg).encode("utf-8")
                 command.append(b"$%d\r\n%b\r\n" % (len(data), data))
@@ -267,7 +276,7 @@ class RedisClient:
     def set_json(self, key: str, value: dict[str, Any]) -> None:
         self._command("SET", key, json.dumps(value, default=str))
 
-    def get_json(self, key: str) -> Optional[dict[str, Any]]:
+    def get_json(self, key: str) -> dict[str, Any] | None:
         raw = self._command("GET", key)
         if raw is None:
             return None
@@ -291,7 +300,7 @@ class RedisClient:
     def rpush(self, key: str, value: str) -> None:
         self._command("RPUSH", key, value)
 
-    def lpop(self, key: str) -> Optional[str]:
+    def lpop(self, key: str) -> str | None:
         raw = self._command("LPOP", key)
         return raw if raw is None else str(raw)
 
@@ -359,7 +368,9 @@ class RedisJobQueue(BaseJobQueue):
         self.client.delete(self._fingerprint_key(job))
 
 
-def build_job_queue(backend: str, database, redis_url: str | None = None) -> BaseJobQueue:
+def build_job_queue(
+    backend: str, database, redis_url: str | None = None
+) -> BaseJobQueue:
     normalized = backend.lower().strip()
     if normalized == "db":
         return DatabaseJobQueue(database)

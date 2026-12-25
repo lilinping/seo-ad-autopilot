@@ -4,9 +4,13 @@ import argparse
 import json
 import os
 import secrets
+import struct
 import time
+import zlib
 from pathlib import Path
 from typing import Any
+
+from playwright.sync_api import Error as PlaywrightError
 
 from apps.visual_farm.main import (
     VisualFarmSettings,
@@ -20,7 +24,9 @@ from apps.visual_farm.main import (
 def _write_report(path: Path, report: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = path.with_suffix(f"{path.suffix}.tmp")
-    temporary_path.write_text(json.dumps(report, ensure_ascii=True, indent=2) + "\n", encoding="utf-8")
+    temporary_path.write_text(
+        json.dumps(report, ensure_ascii=True, indent=2) + "\n", encoding="utf-8"
+    )
     temporary_path.replace(path)
 
 
@@ -53,7 +59,9 @@ def run_visual_farm_smoke(
             raise ValueError("VISUAL_FARM_SMOKE_TARGETS_MISSING")
         if baseline_url == preview_url:
             raise ValueError("VISUAL_FARM_SMOKE_TARGETS_IDENTICAL")
-        if not settings.host_is_allowed(baseline_url) or not settings.host_is_allowed(preview_url):
+        if not settings.host_is_allowed(baseline_url) or not settings.host_is_allowed(
+            preview_url
+        ):
             raise ValueError("VISUAL_FARM_SMOKE_TARGET_NOT_ALLOWED")
         if not 0 <= expected_max_diff_percent <= 100:
             raise ValueError("VISUAL_FARM_SMOKE_DIFF_THRESHOLD_INVALID")
@@ -73,7 +81,10 @@ def run_visual_farm_smoke(
         preview_path = run_dir / "preview.png"
         baseline_path.write_bytes(baseline)
         preview_path.write_bytes(preview)
-        if baseline_path.read_bytes() != baseline or preview_path.read_bytes() != preview:
+        if (
+            baseline_path.read_bytes() != baseline
+            or preview_path.read_bytes() != preview
+        ):
             raise RuntimeError("VISUAL_FARM_SMOKE_ARTIFACT_WRITE_INVALID")
 
         report["stage"] = "comparison"
@@ -85,7 +96,10 @@ def run_visual_farm_smoke(
                 "previewArtifactPath": str(preview_path.resolve()),
                 "baselineBytes": len(baseline),
                 "previewBytes": len(preview),
-                "baselineViewport": {"width": baseline_width, "height": baseline_height},
+                "baselineViewport": {
+                    "width": baseline_width,
+                    "height": baseline_height,
+                },
                 "previewViewport": {"width": preview_width, "height": preview_height},
                 **comparison,
             }
@@ -99,16 +113,30 @@ def run_visual_farm_smoke(
                 }
             )
         else:
-            report.update({"status": "success", "stage": "completed", "retryable": False})
-    except Exception as exc:
+            report.update(
+                {"status": "success", "stage": "completed", "retryable": False}
+            )
+    except (
+        ImportError,
+        PlaywrightError,
+        RuntimeError,
+        ValueError,
+        OSError,
+        zlib.error,
+        struct.error,
+    ) as exc:
         message = str(exc)
         stage = str(report.get("stage") or "configuration")
-        failure_code = message if message.startswith("VISUAL_FARM_SMOKE_") else {
-            "readiness": "VISUAL_FARM_CHROMIUM_UNAVAILABLE",
-            "capture": "VISUAL_FARM_CAPTURE_FAILED",
-            "artifact_validation": "VISUAL_FARM_ARTIFACT_INVALID",
-            "comparison": "VISUAL_FARM_COMPARISON_FAILED",
-        }.get(stage, "VISUAL_FARM_SMOKE_FAILED")
+        failure_code = (
+            message
+            if message.startswith("VISUAL_FARM_SMOKE_")
+            else {
+                "readiness": "VISUAL_FARM_CHROMIUM_UNAVAILABLE",
+                "capture": "VISUAL_FARM_CAPTURE_FAILED",
+                "artifact_validation": "VISUAL_FARM_ARTIFACT_INVALID",
+                "comparison": "VISUAL_FARM_COMPARISON_FAILED",
+            }.get(stage, "VISUAL_FARM_SMOKE_FAILED")
+        )
         report.update(
             {
                 "failureCode": failure_code,
@@ -123,7 +151,9 @@ def run_visual_farm_smoke(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the production visual-farm screenshot acceptance check")
+    parser = argparse.ArgumentParser(
+        description="Run the production visual-farm screenshot acceptance check"
+    )
     parser.add_argument(
         "--baseline-url",
         default=os.getenv("SEO_AD_BOT_VISUAL_FARM_SMOKE_BASELINE_URL", ""),

@@ -21,28 +21,27 @@ import json
 import os
 import time
 from collections import defaultdict, deque
-from typing import Any, Callable, Optional
+from typing import Callable
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 
-
 # ── Configuration ────────────────────────────────────────────────────────────
 
-_DEFAULT_LIMIT   = 100     # requests
-_DEFAULT_WINDOW  = 60      # seconds
+_DEFAULT_LIMIT = 100  # requests
+_DEFAULT_WINDOW = 60  # seconds
 
 # Expensive endpoint overrides: (limit, window_sec)
 _ENDPOINT_LIMITS: dict[str, tuple[int, int]] = {
-    "/api/agents/analyze":       (10, 60),
-    "/api/content/generate":     (20, 60),
+    "/api/agents/analyze": (10, 60),
+    "/api/content/generate": (20, 60),
     "/api/content/aio-optimize": (20, 60),
-    "/api/search/query":         (30, 60),
-    "/api/ads/analyze":          (20, 60),
-    "/api/competitor/analyze":   (15, 60),
-    "/api/rank/snapshot":        (30, 60),
+    "/api/search/query": (30, 60),
+    "/api/ads/analyze": (20, 60),
+    "/api/competitor/analyze": (15, 60),
+    "/api/rank/snapshot": (30, 60),
 }
 
 # Load overrides from env (JSON: {"path": [limit, window_sec]})
@@ -56,10 +55,19 @@ except (json.JSONDecodeError, TypeError, ValueError):
     pass
 
 # Paths exempt from rate limiting
-_EXEMPT_PATHS = {"/health", "/healthz", "/ready", "/api/health", "/api/ready", "/docs", "/openapi.json"}
+_EXEMPT_PATHS = {
+    "/health",
+    "/healthz",
+    "/ready",
+    "/api/health",
+    "/api/ready",
+    "/docs",
+    "/openapi.json",
+}
 
 
 # ── In-memory sliding window store ───────────────────────────────────────────
+
 
 class _SlidingWindowStore:
     """Sliding window counter stored as a deque of timestamps."""
@@ -99,6 +107,7 @@ _store = _SlidingWindowStore()
 
 # ── Middleware ────────────────────────────────────────────────────────────────
 
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Sliding-window IP-based rate limiter."""
 
@@ -109,7 +118,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         default_window_sec: int = _DEFAULT_WINDOW,
     ) -> None:
         super().__init__(app)
-        self._default_limit  = default_limit
+        self._default_limit = default_limit
         self._default_window = default_window_sec
 
     @staticmethod
@@ -132,9 +141,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         ip = self._get_client_ip(request)
 
         # Get endpoint-specific or default limits
-        limit, window_sec = _ENDPOINT_LIMITS.get(path, (self._default_limit, self._default_window))
+        limit, window_sec = _ENDPOINT_LIMITS.get(
+            path, (self._default_limit, self._default_window)
+        )
 
-        allowed, remaining, reset_at = _store.check_and_record(ip, path, limit, window_sec)
+        allowed, remaining, reset_at = _store.check_and_record(
+            ip, path, limit, window_sec
+        )
 
         if not allowed:
             retry_after = max(1, int(reset_at - time.time()))
@@ -146,15 +159,15 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                     "retry_after": retry_after,
                 },
                 headers={
-                    "Retry-After":           str(retry_after),
-                    "X-RateLimit-Limit":     str(limit),
+                    "Retry-After": str(retry_after),
+                    "X-RateLimit-Limit": str(limit),
                     "X-RateLimit-Remaining": "0",
-                    "X-RateLimit-Reset":     str(int(reset_at)),
+                    "X-RateLimit-Reset": str(int(reset_at)),
                 },
             )
 
         response = await call_next(request)
-        response.headers["X-RateLimit-Limit"]     = str(limit)
+        response.headers["X-RateLimit-Limit"] = str(limit)
         response.headers["X-RateLimit-Remaining"] = str(remaining)
-        response.headers["X-RateLimit-Reset"]     = str(int(reset_at))
+        response.headers["X-RateLimit-Reset"] = str(int(reset_at))
         return response

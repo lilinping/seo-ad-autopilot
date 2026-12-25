@@ -5,6 +5,7 @@ which broke the entire `skills` package import (and the services + API layers
 downstream). These tests lock in that they now conform to the current
 Skill/SkillInput/SkillOutput contract.
 """
+
 from apps.api.seo_ad_autopilot.skills import (
     EcommerceAnalysisSkill,
     KeywordResearchSkill,
@@ -26,7 +27,9 @@ def test_ecommerce_skill_conforms_to_contract():
     assert skill.category is not None
     assert skill.risk_level is not None
 
-    out = skill.execute(SkillInput(params={"url": "https://example.com/products/cool-widget"}))
+    out = skill.execute(
+        SkillInput(params={"url": "https://example.com/products/cool-widget"})
+    )
     assert isinstance(out, SkillOutput)
     assert out.success is True
     assert "seo_score" in out.result
@@ -68,4 +71,3 @@ def test_default_registry_builds_with_ported_skills():
     registry = create_default_registry()
     assert registry.get_by_name("EcommerceAnalysis") is not None
     assert registry.get_by_name("KeywordResearch") is not None
-

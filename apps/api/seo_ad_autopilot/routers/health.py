@@ -9,6 +9,7 @@ endpoint stays usable even when optional dependencies are missing.
 from __future__ import annotations
 
 from fastapi import APIRouter, Request
+from sqlalchemy.exc import SQLAlchemyError
 
 router = APIRouter(prefix="/api", tags=["health"])
 
@@ -26,7 +27,7 @@ def _check_db(request: Request) -> str:
         with service.database.session() as session:
             session.execute(select(1))
         return "ok"
-    except Exception:
+    except (SQLAlchemyError, OSError, RuntimeError, TypeError, ValueError):
         return "error"
 
 
@@ -38,14 +39,18 @@ def _check_redis() -> str:
         redis_url = get_settings().redis_url
         if not redis_url:
             return "not_configured"
-        try:
-            import redis  # type: ignore
-        except Exception:
-            return "not_installed"
+    except (ImportError, OSError, ValueError, RuntimeError):
+        return "error"
+    try:
+        import redis  # type: ignore
+        from redis.exceptions import RedisError
+    except ImportError:
+        return "not_installed"
+    try:
         client = redis.Redis.from_url(redis_url, socket_connect_timeout=1)
         client.ping()
         return "ok"
-    except Exception:
+    except (RedisError, OSError, ValueError, RuntimeError):
         return "error"
 
 
@@ -80,9 +85,10 @@ async def health(request: Request) -> dict:
 async def readiness() -> dict:
     """Readiness probe — verifies DB & core imports are available."""
     try:
-        from ..agents import CoordinatorAgent  # noqa: F401
-        from ..skills import SkillRegistry     # noqa: F401
         from ..ad_platforms import AdPlatformAutoDiscovery  # noqa: F401
+        from ..agents import CoordinatorAgent  # noqa: F401
+        from ..skills import SkillRegistry  # noqa: F401
+
         return {"status": "ready"}
-    except Exception as exc:
+    except ImportError as exc:
         return {"status": "not_ready", "error": str(exc)}

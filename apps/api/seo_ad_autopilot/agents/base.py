@@ -13,12 +13,13 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 from uuid import uuid4
 
 
 class AgentRole(str, Enum):
     """Agent roles in the analysis pipeline."""
+
     SNIFFER = "sniffer"
     QUERY = "query"
     GEO = "geo"
@@ -34,6 +35,7 @@ class AgentRole(str, Enum):
 
 class DebateStance(str, Enum):
     """Debate stance options."""
+
     AGREE = "agree"
     PARTIALLY_AGREE = "partially_agree"
     DISAGREE = "disagree"
@@ -43,6 +45,7 @@ class DebateStance(str, Enum):
 @dataclass
 class AgentOutput:
     """Structured output from an agent."""
+
     agent_role: AgentRole
     content: dict[str, Any]
     confidence: float = 0.0
@@ -55,6 +58,7 @@ class AgentOutput:
 @dataclass
 class DebateOpinion:
     """An agent's opinion on a topic."""
+
     agent_role: AgentRole
     stance: DebateStance
     reasoning: str
@@ -66,6 +70,7 @@ class DebateOpinion:
 @dataclass
 class DebateRound:
     """A round of debate between agents."""
+
     round_id: str = field(default_factory=lambda: f"debate_{uuid4().hex[:8]}")
     topic: str = ""
     proposer: AgentRole = AgentRole.SNIFFER
@@ -80,41 +85,41 @@ class DebateRound:
 @dataclass
 class SiteContext:
     """Shared context for all agents."""
+
     url: str
     raw_data: dict[str, Any] = field(default_factory=dict)
     page_snapshots: list[dict[str, Any]] = field(default_factory=list)
-    site_profile: Optional[dict[str, Any]] = None
+    site_profile: dict[str, Any] | None = None
     opportunities: list[dict[str, Any]] = field(default_factory=list)
-    geo_analysis: Optional[dict[str, Any]] = None
-    ad_analysis: Optional[dict[str, Any]] = None
+    geo_analysis: dict[str, Any] | None = None
+    ad_analysis: dict[str, Any] | None = None
     debates: list[DebateRound] = field(default_factory=list)
     debate_history: list[dict[str, Any]] = field(default_factory=list)
 
 
 class Agent(ABC):
     """Base class for all agents."""
-    
+
     def __init__(self):
         self._role: AgentRole = AgentRole.SNIFFER
-    
+
     @property
     def role(self) -> AgentRole:
         return self._role
-    
+
     @abstractmethod
     def analyze(self, context: SiteContext) -> AgentOutput:
         """Analyze the site and produce structured output."""
-        pass
-    
+
     def offer_opinion(
         self,
         topic: str,
         proposal: dict[str, Any],
         context: SiteContext,
-        previous_opinions: list[DebateOpinion] = None,
+        previous_opinions: list[DebateOpinion] | None = None,
     ) -> DebateOpinion:
         """Offer an opinion on a debate topic.
-        
+
         Override this to implement agent-specific debate behavior.
         Default: abstain with no opinion.
         """
@@ -123,15 +128,19 @@ class Agent(ABC):
             stance=DebateStance.ABSTAIN,
             reasoning="No specific opinion on this topic",
         )
-    
-    def challenge(self, other_output: AgentOutput, context: SiteContext) -> Optional[dict[str, Any]]:
+
+    def challenge(
+        self, other_output: AgentOutput, context: SiteContext
+    ) -> dict[str, Any] | None:
         """Challenge another agent's output. Return challenge details or None."""
         return None
-    
-    def defend(self, challenge: dict[str, Any], context: SiteContext) -> Optional[dict[str, Any]]:
+
+    def defend(
+        self, challenge: dict[str, Any], context: SiteContext
+    ) -> dict[str, Any] | None:
         """Defend against a challenge. Return defense details or None."""
         return None
-    
+
     def _create_output(
         self,
         content: dict[str, Any],
@@ -153,53 +162,55 @@ class Agent(ABC):
 
 class DebateEngine:
     """Enhanced debate engine inspired by BettaFish's forum mechanism.
-    
+
     Features:
     - Multi-round debates with iterative refinement
     - Confidence scoring based on agreement levels
     - Consensus building through opinion synthesis
     - Debate history for audit trail
     """
-    
+
     def __init__(self, agents: list[Agent], max_rounds: int = 3):
         self._agents = {agent.role: agent for agent in agents}
         self._debates: list[DebateRound] = []
         self._max_rounds = max_rounds
-    
+
     def run_debate(
         self,
         topic: str,
         proposal: dict[str, Any],
         proposer_role: AgentRole,
         context: SiteContext,
-        participants: Optional[list[AgentRole]] = None,
+        participants: list[AgentRole] | None = None,
     ) -> DebateRound:
         """Run a multi-round debate on a topic.
-        
+
         Args:
             topic: The debate topic
             proposal: The initial proposal to debate
             proposer_role: Who made the proposal
             context: Shared context
             participants: Who participates (default: all agents except proposer)
-        
+
         Returns:
             DebateRound with final resolution and consensus score
         """
         if participants is None:
-            participants = [r for r in AgentRole if r != proposer_role and r != AgentRole.MODERATOR]
-        
+            participants = [
+                r for r in AgentRole if r != proposer_role and r != AgentRole.MODERATOR
+            ]
+
         all_opinions: list[DebateOpinion] = []
         current_consensus = 0.0
-        
+
         for round_num in range(self._max_rounds):
             round_opinions = []
-            
+
             for role in participants:
                 agent = self._agents.get(role)
                 if not agent:
                     continue
-                
+
                 opinion = agent.offer_opinion(
                     topic=topic,
                     proposal=proposal,
@@ -207,18 +218,18 @@ class DebateEngine:
                     previous_opinions=all_opinions,
                 )
                 round_opinions.append(opinion)
-            
+
             all_opinions.extend(round_opinions)
-            
+
             # Check if consensus reached
             current_consensus = self._calculate_consensus(all_opinions)
             if current_consensus >= 0.8:
                 break
-        
+
         # Synthesize final resolution
         resolution = self._synthesize_resolution(proposal, all_opinions)
         final_confidence = self._calculate_final_confidence(all_opinions)
-        
+
         debate_round = DebateRound(
             topic=topic,
             proposer=proposer_role,
@@ -229,40 +240,42 @@ class DebateEngine:
             rounds_count=min(round_num + 1, self._max_rounds),
             final_confidence=final_confidence,
         )
-        
+
         self._debates.append(debate_round)
         context.debates.append(debate_round)
-        context.debate_history.append({
-            "topic": topic,
-            "rounds": debate_round.rounds_count,
-            "consensus": current_consensus,
-            "confidence": final_confidence,
-        })
-        
+        context.debate_history.append(
+            {
+                "topic": topic,
+                "rounds": debate_round.rounds_count,
+                "consensus": current_consensus,
+                "confidence": final_confidence,
+            }
+        )
+
         return debate_round
-    
+
     def run_pairwise_debate(
         self,
         topic: str,
         proposer_role: AgentRole,
         challenger_role: AgentRole,
         context: SiteContext,
-        proposer_output: Optional[AgentOutput] = None,
+        proposer_output: AgentOutput | None = None,
     ) -> DebateRound:
         """Run a pairwise debate between two agents (BettaFish style)."""
         proposer = self._agents.get(proposer_role)
         challenger = self._agents.get(challenger_role)
-        
+
         if not proposer or not challenger:
             return DebateRound(topic=topic, proposer=proposer_role)
-        
+
         # Get proposal
         if proposer_output:
             proposal = proposer_output.content
         else:
             output = proposer.analyze(context)
             proposal = output.content
-        
+
         # Run multi-round debate
         return self.run_debate(
             topic=topic,
@@ -271,11 +284,11 @@ class DebateEngine:
             context=context,
             participants=[challenger_role],
         )
-    
+
     def weighted_consensus(
         self,
         opinions: list[DebateOpinion],
-        role_weights: Optional[dict[AgentRole, float]] = None,
+        role_weights: dict[AgentRole, float] | None = None,
     ) -> float:
         """Weighted consensus: domain-expert roles carry more influence.
 
@@ -294,8 +307,7 @@ class DebateEngine:
             "aio_optimizer": 1.3,
         }
         wmap = (
-            {r.value: w for r, w in role_weights.items()}
-            if role_weights else _default
+            {r.value: w for r, w in role_weights.items()} if role_weights else _default
         )
 
         total_w = weighted_score = 0.0
@@ -316,30 +328,31 @@ class DebateEngine:
         """Calculate consensus score from opinions."""
         if not opinions:
             return 0.0
-        
+
         agree_count = sum(1 for o in opinions if o.stance == DebateStance.AGREE)
-        partial_count = sum(1 for o in opinions if o.stance == DebateStance.PARTIALLY_AGREE)
-        disagree_count = sum(1 for o in opinions if o.stance == DebateStance.DISAGREE)
-        
+        partial_count = sum(
+            1 for o in opinions if o.stance == DebateStance.PARTIALLY_AGREE
+        )
+
         total = len(opinions)
         if total == 0:
             return 0.0
-        
+
         # Weighted score: agree=1.0, partial=0.5, disagree=0.0
         score = (agree_count * 1.0 + partial_count * 0.5) / total
         return score
-    
+
     def _calculate_final_confidence(self, opinions: list[DebateOpinion]) -> float:
         """Calculate final confidence based on opinion strength and consensus."""
         if not opinions:
             return 0.0
-        
+
         avg_confidence = sum(o.confidence for o in opinions) / len(opinions)
         consensus = self._calculate_consensus(opinions)
-        
+
         # Confidence is average of individual confidence and consensus
         return (avg_confidence + consensus) / 2
-    
+
     def _synthesize_resolution(
         self,
         proposal: dict[str, Any],
@@ -348,15 +361,15 @@ class DebateEngine:
         """Synthesize a final resolution from proposal and opinions."""
         if not opinions:
             return proposal
-        
+
         # Collect all conditions and evidence
         all_conditions = []
         all_evidence = []
-        
+
         for opinion in opinions:
             all_conditions.extend(opinion.conditions)
             all_evidence.extend(opinion.evidence)
-        
+
         # Build resolution
         resolution = {
             **proposal,
@@ -366,28 +379,26 @@ class DebateEngine:
             "_conditions": list(set(all_conditions)),
             "_evidence": list(set(all_evidence)),
         }
-        
+
         # If majority disagrees, add warning
         disagree_count = sum(1 for o in opinions if o.stance == DebateStance.DISAGREE)
         if disagree_count > len(opinions) / 2:
             resolution["_debate_warning"] = "Majority of agents disagree with proposal"
             resolution["_confidence_reduced"] = True
-        
+
         return resolution
-    
+
     def get_all_debates(self) -> list[DebateRound]:
         """Get all debate rounds."""
         return list(self._debates)
-    
-
 
     def run_final_arbitration(
         self,
-        debate_round: "DebateRound",
-        context: "SiteContext",
-        strategist_role: "AgentRole" = None,
-        policy_guard_role: "AgentRole" = None,
-    ) -> "DebateRound":
+        debate_round: DebateRound,
+        context: SiteContext,
+        strategist_role: AgentRole = None,
+        policy_guard_role: AgentRole = None,
+    ) -> DebateRound:
         """AGT-005 — 第3轮辩论：策略方 vs 合规终裁方。
 
         当前两轮辩论结束后 consensus_score < 0.6，或 resolution 包含 policy 风险时，
@@ -403,20 +414,19 @@ class DebateEngine:
         Returns:
             新的 DebateRound，resolution 含 arbitration_verdict 字段
         """
-        from dataclasses import dataclass
 
-        s_role = strategist_role  or AgentRole.STRATEGIST
+        s_role = strategist_role or AgentRole.STRATEGIST
         p_role = policy_guard_role or AgentRole.POLICY_GUARD
 
-        strategist   = self._agents.get(s_role)
+        strategist = self._agents.get(s_role)
         policy_guard = self._agents.get(p_role)
 
         # ── 构造第3轮输入提案（从前两轮决议继承）─────────────────────────────
         arbitration_proposal: dict = {
             **debate_round.resolution,
             "_arbitration_round": True,
-            "_prior_consensus":   debate_round.consensus_score,
-            "_prior_confidence":  debate_round.final_confidence,
+            "_prior_consensus": debate_round.consensus_score,
+            "_prior_confidence": debate_round.final_confidence,
             "_arbitration_topic": (
                 f"Should we proceed with: {debate_round.topic}? "
                 f"(Prior consensus: {debate_round.consensus_score:.2f})"
@@ -438,12 +448,14 @@ class DebateEngine:
                 strat_opinion.agent_role = s_role
                 opinions.append(strat_opinion)
             except Exception as exc:  # noqa: BLE001
-                opinions.append(DebateOpinion(
-                    agent_role=s_role,
-                    stance=DebateStance.PARTIALLY_AGREE,
-                    reasoning=f"Strategist error: {exc}",
-                    confidence=0.5,
-                ))
+                opinions.append(
+                    DebateOpinion(
+                        agent_role=s_role,
+                        stance=DebateStance.PARTIALLY_AGREE,
+                        reasoning=f"Strategist error: {exc}",
+                        confidence=0.5,
+                    )
+                )
 
         # ── 合规终裁方发言（PolicyGuard 作为最终仲裁者）──────────────────────
         if policy_guard:
@@ -457,33 +469,37 @@ class DebateEngine:
                 pg_opinion.agent_role = p_role
                 opinions.append(pg_opinion)
             except Exception as exc:  # noqa: BLE001
-                opinions.append(DebateOpinion(
-                    agent_role=p_role,
-                    stance=DebateStance.ABSTAIN,
-                    reasoning=f"PolicyGuard error: {exc}",
-                    confidence=0.3,
-                ))
+                opinions.append(
+                    DebateOpinion(
+                        agent_role=p_role,
+                        stance=DebateStance.ABSTAIN,
+                        reasoning=f"PolicyGuard error: {exc}",
+                        confidence=0.3,
+                    )
+                )
 
         # ── 加权终裁共识（PolicyGuard weight=2.0，是策略方的2倍）─────────────
         weighted_score = self.weighted_consensus(
             opinions,
             role_weights={
                 s_role: 1.0,
-                p_role: 2.0,   # 合规方拥有否决权权重
+                p_role: 2.0,  # 合规方拥有否决权权重
             },
         )
 
         # ── 构建终裁决议 ──────────────────────────────────────────────────────
         policy_opinions = [o for o in opinions if o.agent_role == p_role]
-        policy_blocks = any(
-            o.stance == DebateStance.DISAGREE for o in policy_opinions
-        )
+        policy_blocks = any(o.stance == DebateStance.DISAGREE for o in policy_opinions)
 
         if policy_blocks:
             # PolicyGuard 明确否决 → 阻断执行
             verdict = "BLOCKED"
             verdict_reason = next(
-                (o.reasoning for o in policy_opinions if o.stance == DebateStance.DISAGREE),
+                (
+                    o.reasoning
+                    for o in policy_opinions
+                    if o.stance == DebateStance.DISAGREE
+                ),
                 "Policy compliance check failed",
             )
         elif weighted_score >= 0.6:
@@ -499,20 +515,16 @@ class DebateEngine:
                 "Proceed only after manual review."
             )
 
-        all_conditions = list({
-            c
-            for o in opinions
-            for c in o.conditions
-        })
+        all_conditions = list({c for o in opinions for c in o.conditions})
 
         arbitration_resolution = {
             **arbitration_proposal,
-            "arbitration_verdict":       verdict,
-            "arbitration_reason":        verdict_reason,
+            "arbitration_verdict": verdict,
+            "arbitration_reason": verdict_reason,
             "arbitration_weighted_score": weighted_score,
-            "arbitration_conditions":    all_conditions,
+            "arbitration_conditions": all_conditions,
             "arbitration_policy_blocked": policy_blocks,
-            "_debate_resolution":        True,
+            "_debate_resolution": True,
         }
 
         arb_round = DebateRound(
@@ -528,13 +540,15 @@ class DebateEngine:
 
         self._debates.append(arb_round)
         context.debates.append(arb_round)
-        context.debate_history.append({
-            "topic":     arb_round.topic,
-            "rounds":    3,
-            "consensus": weighted_score,
-            "confidence": arb_round.final_confidence,
-            "verdict":   verdict,
-        })
+        context.debate_history.append(
+            {
+                "topic": arb_round.topic,
+                "rounds": 3,
+                "consensus": weighted_score,
+                "confidence": arb_round.final_confidence,
+                "verdict": verdict,
+            }
+        )
 
         return arb_round
 
@@ -542,7 +556,9 @@ class DebateEngine:
         """Get summary of all debates."""
         return {
             "total_debates": len(self._debates),
-            "avg_consensus": sum(d.consensus_score for d in self._debates) / max(len(self._debates), 1),
-            "avg_confidence": sum(d.final_confidence for d in self._debates) / max(len(self._debates), 1),
+            "avg_consensus": sum(d.consensus_score for d in self._debates)
+            / max(len(self._debates), 1),
+            "avg_confidence": sum(d.final_confidence for d in self._debates)
+            / max(len(self._debates), 1),
             "topics": [d.topic for d in self._debates],
         }

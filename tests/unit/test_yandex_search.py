@@ -1,7 +1,10 @@
 from unittest.mock import patch
 
-from apps.api.seo_ad_autopilot.search_engines.base import SearchEngineCategory, SearchQuery
 from apps.api.seo_ad_autopilot.search_engines import yandex as yandex_module
+from apps.api.seo_ad_autopilot.search_engines.base import (
+    SearchEngineCategory,
+    SearchQuery,
+)
 
 YandexSearchEngine = yandex_module.YandexSearchEngine
 
@@ -57,7 +60,9 @@ def test_yandex_search_parses_xml_results_and_metadata():
     engine = YandexSearchEngine(api_key="key", user="user")
 
     with patch.object(yandex_module, "urlopen", fake_urlopen):
-        results = engine.search(SearchQuery(query="seo audit", language="ru", country="ru"))
+        results = engine.search(
+            SearchQuery(query="seo audit", language="ru", country="ru")
+        )
 
     assert len(results) == 2
     assert results[0].title == "First & Result"

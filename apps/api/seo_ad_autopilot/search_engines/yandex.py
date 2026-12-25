@@ -5,8 +5,7 @@ from __future__ import annotations
 import os
 import re
 import xml.etree.ElementTree as ET
-from typing import Optional
-from urllib.error import HTTPError, URLError
+from http.client import HTTPException
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -25,8 +24,8 @@ class YandexSearchEngine(SearchEngine):
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        user: Optional[str] = None,
+        api_key: str | None = None,
+        user: str | None = None,
         base_url: str = "https://yandex.com/search/xml",
     ):
         self._api_key = api_key or os.getenv("SEO_AD_BOT_YANDEX_API_KEY", "")
@@ -71,8 +70,15 @@ class YandexSearchEngine(SearchEngine):
             with urlopen(request, timeout=10) as response:
                 xml_text = response.read().decode("utf-8", errors="ignore")
             return self._parse_results(xml_text)
-        except (HTTPError, URLError, ET.ParseError, Exception) as exc:
-            print(f"[Yandex] Search error: {exc}")
+        except (
+            OSError,
+            HTTPException,
+            ET.ParseError,
+            ValueError,
+            TypeError,
+            AttributeError,
+        ) as exc:
+            print(f"[Yandex] Search error: {type(exc).__name__}")
             return []
 
     def _parse_results(self, xml_text: str) -> list[SearchResult]:
@@ -81,7 +87,9 @@ class YandexSearchEngine(SearchEngine):
         for position, doc in enumerate(root.findall(".//doc"), 1):
             url = _text(doc, "url")
             title = _plain_text(doc.find("title"))
-            snippet = _plain_text(doc.find("headline")) or _plain_text(doc.find("passages/passage"))
+            snippet = _plain_text(doc.find("headline")) or _plain_text(
+                doc.find("passages/passage")
+            )
             if not url and not title:
                 continue
             results.append(
@@ -102,7 +110,9 @@ class YandexSearchEngine(SearchEngine):
 
     def analyze_site(self, url: str) -> SiteAnalysis:
         """Analyze site performance on Yandex."""
-        results = self.search(SearchQuery(query=f"site:{url}", language="ru", country="ru"))
+        results = self.search(
+            SearchQuery(query=f"site:{url}", language="ru", country="ru")
+        )
         return SiteAnalysis(
             url=url,
             rankings={self.category: results},
@@ -146,7 +156,7 @@ def _text(parent: ET.Element, path: str) -> str:
     return child.text.strip()
 
 
-def _plain_text(element: Optional[ET.Element]) -> str:
+def _plain_text(element: ET.Element | None) -> str:
     if element is None:
         return ""
     text = "".join(element.itertext())

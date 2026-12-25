@@ -13,49 +13,53 @@ from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
 
 class InternalLinkBuilderSkill(Skill):
     """Internal Link Builder - 构建内部链接结构."""
-    
+
     @property
     def name(self) -> str:
         return "InternalLinkBuilder"
-    
+
     @property
     def description(self) -> str:
         return "Build internal linking structure for SEO improvement"
-    
+
     @property
     def category(self) -> SkillCategory:
         return SkillCategory.ANALYZE
-    
+
     @property
     def risk_level(self) -> SkillRiskLevel:
         return SkillRiskLevel.LOW
-    
+
     def execute(self, skill_input: SkillInput) -> SkillOutput:
         start_time = time.time()
-        
+
         url = skill_input.params.get("url", "")
         content_map = skill_input.params.get("content_map", {})
-        
+
         # Generate internal link recommendations
         links = []
         for page, topics in content_map.items():
             for topic in topics:
-                links.append({
-                    "from": url,
-                    "to": page,
-                    "anchor": topic,
-                    "relevance": 0.8,
-                })
-        
+                links.append(
+                    {
+                        "from": url,
+                        "to": page,
+                        "anchor": topic,
+                        "relevance": 0.8,
+                    }
+                )
+
         result = {
             "url": url,
             "recommended_links": links[:10],
             "total_links": len(links),
         }
-        
+
         execution_time = int((time.time() - start_time) * 1000)
-        return self._create_output(success=True, result=result, execution_time_ms=execution_time)
-    
+        return self._create_output(
+            success=True, result=result, execution_time_ms=execution_time
+        )
+
     def get_input_schema(self) -> dict[str, Any]:
         return {
             "type": "object",
@@ -69,50 +73,52 @@ class InternalLinkBuilderSkill(Skill):
 
 class AdWrapperRendererSkill(Skill):
     """Ad Wrapper Renderer - 生成原生广告容器."""
-    
+
     @property
     def name(self) -> str:
         return "AdWrapperRenderer"
-    
+
     @property
     def description(self) -> str:
         return "Render native ad wrapper containers"
-    
+
     @property
     def category(self) -> SkillCategory:
         return SkillCategory.GENERATE
-    
+
     @property
     def risk_level(self) -> SkillRiskLevel:
         return SkillRiskLevel.MEDIUM
-    
+
     def execute(self, skill_input: SkillInput) -> SkillOutput:
         start_time = time.time()
-        
+
         ad_code = skill_input.params.get("ad_code", "")
         style_tokens = skill_input.params.get("style_tokens", {})
-        
+
         # Generate native ad wrapper
         wrapper_html = f"""
         <div class="ad-wrapper" style="
-            background: {style_tokens.get('background', '#f5f5f5')};
-            border: 1px solid {style_tokens.get('border', '#ddd')};
-            border-radius: {style_tokens.get('radius', '4px')};
-            padding: {style_tokens.get('padding', '16px')};
+            background: {style_tokens.get("background", "#f5f5f5")};
+            border: 1px solid {style_tokens.get("border", "#ddd")};
+            border-radius: {style_tokens.get("radius", "4px")};
+            padding: {style_tokens.get("padding", "16px")};
         ">
             <div class="ad-label" style="font-size: 12px; color: #999;">Sponsored</div>
             {ad_code}
         </div>
         """
-        
+
         result = {
             "wrapper_html": wrapper_html,
             "style_applied": True,
         }
-        
+
         execution_time = int((time.time() - start_time) * 1000)
-        return self._create_output(success=True, result=result, execution_time_ms=execution_time)
-    
+        return self._create_output(
+            success=True, result=result, execution_time_ms=execution_time
+        )
+
     def get_input_schema(self) -> dict[str, Any]:
         return {
             "type": "object",
@@ -126,29 +132,29 @@ class AdWrapperRendererSkill(Skill):
 
 class AdTelemetryBinderSkill(Skill):
     """Ad Telemetry Binder - 注入广告埋点."""
-    
+
     @property
     def name(self) -> str:
         return "AdTelemetryBinder"
-    
+
     @property
     def description(self) -> str:
         return "Bind telemetry tracking to ad slots"
-    
+
     @property
     def category(self) -> SkillCategory:
         return SkillCategory.GENERATE
-    
+
     @property
     def risk_level(self) -> SkillRiskLevel:
         return SkillRiskLevel.LOW
-    
+
     def execute(self, skill_input: SkillInput) -> SkillOutput:
         start_time = time.time()
-        
+
         slot_id = skill_input.params.get("slot_id", "")
         events = skill_input.params.get("events", ["impression", "click"])
-        
+
         # Generate telemetry script
         telemetry_script = f"""
         <script>
@@ -174,16 +180,18 @@ class AdTelemetryBinderSkill(Skill):
         }})();
         </script>
         """
-        
+
         result = {
             "slot_id": slot_id,
             "telemetry_script": telemetry_script,
             "events_tracked": events,
         }
-        
+
         execution_time = int((time.time() - start_time) * 1000)
-        return self._create_output(success=True, result=result, execution_time_ms=execution_time)
-    
+        return self._create_output(
+            success=True, result=result, execution_time_ms=execution_time
+        )
+
     def get_input_schema(self) -> dict[str, Any]:
         return {
             "type": "object",
@@ -197,46 +205,48 @@ class AdTelemetryBinderSkill(Skill):
 
 class SitemapUpdaterSkill(Skill):
     """Sitemap Updater - 更新站点地图."""
-    
+
     @property
     def name(self) -> str:
         return "SitemapUpdater"
-    
+
     @property
     def description(self) -> str:
         return "Update XML sitemap with new pages"
-    
+
     @property
     def category(self) -> SkillCategory:
         return SkillCategory.DEPLOY
-    
+
     @property
     def risk_level(self) -> SkillRiskLevel:
         return SkillRiskLevel.LOW
-    
+
     def execute(self, skill_input: SkillInput) -> SkillOutput:
         start_time = time.time()
-        
+
         urls = skill_input.params.get("urls", [])
         base_url = skill_input.params.get("base_url", "")
-        
+
         # Generate sitemap XML
         sitemap_xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
         sitemap_xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        
+
         for url in urls:
-            sitemap_xml += f'  <url>\n    <loc>{base_url}/{url}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n'
-        
-        sitemap_xml += '</urlset>'
-        
+            sitemap_xml += f"  <url>\n    <loc>{base_url}/{url}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n"
+
+        sitemap_xml += "</urlset>"
+
         result = {
             "sitemap_xml": sitemap_xml,
             "url_count": len(urls),
         }
-        
+
         execution_time = int((time.time() - start_time) * 1000)
-        return self._create_output(success=True, result=result, execution_time_ms=execution_time)
-    
+        return self._create_output(
+            success=True, result=result, execution_time_ms=execution_time
+        )
+
     def get_input_schema(self) -> dict[str, Any]:
         return {
             "type": "object",
@@ -250,30 +260,30 @@ class SitemapUpdaterSkill(Skill):
 
 class ContentModulePublisherSkill(Skill):
     """Content Module Publisher - 发布内容模块."""
-    
+
     @property
     def name(self) -> str:
         return "ContentModulePublisher"
-    
+
     @property
     def description(self) -> str:
         return "Publish generated content modules to the site"
-    
+
     @property
     def category(self) -> SkillCategory:
         return SkillCategory.DEPLOY
-    
+
     @property
     def risk_level(self) -> SkillRiskLevel:
         return SkillRiskLevel.HIGH
-    
+
     def execute(self, skill_input: SkillInput) -> SkillOutput:
         start_time = time.time()
-        
+
         module_html = skill_input.params.get("module_html", "")
         target_url = skill_input.params.get("target_url", "")
         insertion_point = skill_input.params.get("insertion_point", "body")
-        
+
         # Generate deployment script
         deployment_script = f"""
         // Content Module Deployment Script
@@ -290,16 +300,18 @@ class ContentModulePublisherSkill(Skill):
             }}
         }})();
         """
-        
+
         result = {
             "target_url": target_url,
             "deployment_script": deployment_script,
             "status": "deployed",
         }
-        
+
         execution_time = int((time.time() - start_time) * 1000)
-        return self._create_output(success=True, result=result, execution_time_ms=execution_time)
-    
+        return self._create_output(
+            success=True, result=result, execution_time_ms=execution_time
+        )
+
     def get_input_schema(self) -> dict[str, Any]:
         return {
             "type": "object",
@@ -314,28 +326,28 @@ class ContentModulePublisherSkill(Skill):
 
 class PerfProbeBinderSkill(Skill):
     """Performance Probe Binder - 性能监控探针."""
-    
+
     @property
     def name(self) -> str:
         return "PerfProbeBinder"
-    
+
     @property
     def description(self) -> str:
         return "Bind performance monitoring probes"
-    
+
     @property
     def category(self) -> SkillCategory:
         return SkillCategory.MONITOR
-    
+
     @property
     def risk_level(self) -> SkillRiskLevel:
         return SkillRiskLevel.LOW
-    
+
     def execute(self, skill_input: SkillInput) -> SkillOutput:
         start_time = time.time()
-        
+
         url = skill_input.params.get("url", "")
-        
+
         # Generate performance monitoring script
         perf_script = """
         <script>
@@ -350,16 +362,18 @@ class PerfProbeBinderSkill(Skill):
         })();
         </script>
         """
-        
+
         result = {
             "url": url,
             "perf_script": perf_script,
             "metrics_tracked": ["LCP", "FID", "CLS"],
         }
-        
+
         execution_time = int((time.time() - start_time) * 1000)
-        return self._create_output(success=True, result=result, execution_time_ms=execution_time)
-    
+        return self._create_output(
+            success=True, result=result, execution_time_ms=execution_time
+        )
+
     def get_input_schema(self) -> dict[str, Any]:
         return {
             "type": "object",

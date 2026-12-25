@@ -6,21 +6,41 @@ and other Google Webmaster Guidelines violations before they ship.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
-from .base import Agent, AgentOutput, AgentRole, DebateOpinion, DebateStance, SiteContext
-
+from .base import (
+    Agent,
+    AgentOutput,
+    AgentRole,
+    DebateOpinion,
+    DebateStance,
+    SiteContext,
+)
 
 _DECEPTIVE = [
-    "guaranteed results", "guaranteed ranking", "guaranteed #1",
-    "100% success", "instant traffic", "secret formula",
-    "miracle solution", "never fail", "unlimited clicks",
-    "#1 on google", "buy backlinks", "hidden links",
-    "cloaking", "doorway pages", "link farm",
+    "guaranteed results",
+    "guaranteed ranking",
+    "guaranteed #1",
+    "100% success",
+    "instant traffic",
+    "secret formula",
+    "miracle solution",
+    "never fail",
+    "unlimited clicks",
+    "#1 on google",
+    "buy backlinks",
+    "hidden links",
+    "cloaking",
+    "doorway pages",
+    "link farm",
 ]
 _SPAM = [
-    "keyword stuffing", "invisible text", "hidden text",
-    "duplicate content", "scraped content", "auto-generated spam",
+    "keyword stuffing",
+    "invisible text",
+    "hidden text",
+    "duplicate content",
+    "scraped content",
+    "auto-generated spam",
 ]
 
 
@@ -66,7 +86,7 @@ class PolicyGuardAgent(Agent):
         topic: str,
         proposal: dict[str, Any],
         context: SiteContext,
-        previous_opinions: list[DebateOpinion] = None,
+        previous_opinions: list[DebateOpinion] | None = None,
     ) -> DebateOpinion:
         """Vote on a proposal from a policy-compliance perspective."""
         violations = self._scan_proposal(proposal)
@@ -80,7 +100,9 @@ class PolicyGuardAgent(Agent):
                 reasoning=f"Critical violations: {', '.join(v['type'] for v in critical)}",
                 evidence=[v["detail"] for v in critical],
                 confidence=0.95,
-                conditions=["Remove all deceptive / prohibited content before proceeding"],
+                conditions=[
+                    "Remove all deceptive / prohibited content before proceeding"
+                ],
             )
         if high:
             return DebateOpinion(
@@ -95,15 +117,21 @@ class PolicyGuardAgent(Agent):
             agent_role=self._role,
             stance=DebateStance.AGREE,
             reasoning="Proposal appears policy-compliant; no critical violations detected.",
-            evidence=["No deceptive triggers found", "Content volume within acceptable range"],
+            evidence=[
+                "No deceptive triggers found",
+                "Content volume within acceptable range",
+            ],
             confidence=0.85,
         )
 
-    def challenge(self, other_output: AgentOutput, context: SiteContext) -> Optional[dict[str, Any]]:
+    def challenge(
+        self, other_output: AgentOutput, context: SiteContext
+    ) -> dict[str, Any] | None:
         """Challenge outputs that contain policy-violating recommendations."""
         content = other_output.content or {}
         blob = (
-            str(content.get("strategy", "")) + " "
+            str(content.get("strategy", ""))
+            + " "
             + " ".join(str(x) for x in content.get("recommendations", []))
         ).lower()
         hits = [t for t in _DECEPTIVE + _SPAM if t in blob]
@@ -121,26 +149,48 @@ class PolicyGuardAgent(Agent):
 
     def _detect_violations(self, raw: dict[str, Any]) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
-        combined = (str(raw.get("content", "")) + " " + str(raw.get("meta", ""))).lower()
+        combined = (
+            str(raw.get("content", "")) + " " + str(raw.get("meta", ""))
+        ).lower()
         words = combined.split()
         wc = len(words)
 
         for t in _DECEPTIVE:
             if t in combined:
-                out.append({"type": "deceptive_content", "severity": "critical",
-                             "detail": f"Deceptive phrase: '{t}'"})
+                out.append(
+                    {
+                        "type": "deceptive_content",
+                        "severity": "critical",
+                        "detail": f"Deceptive phrase: '{t}'",
+                    }
+                )
         for t in _SPAM:
             if t in combined:
-                out.append({"type": "spam_signal", "severity": "high",
-                             "detail": f"Spam pattern: '{t}'"})
+                out.append(
+                    {
+                        "type": "spam_signal",
+                        "severity": "high",
+                        "detail": f"Spam pattern: '{t}'",
+                    }
+                )
         if 0 < wc < 300:
-            out.append({"type": "thin_content", "severity": "medium",
-                         "detail": f"Content too thin: {wc} words (min 300)"})
+            out.append(
+                {
+                    "type": "thin_content",
+                    "severity": "medium",
+                    "detail": f"Content too thin: {wc} words (min 300)",
+                }
+            )
         for kw in raw.get("target_keywords", []):
             density = combined.count(kw.lower()) / max(wc, 1)
             if density > 0.05:
-                out.append({"type": "keyword_stuffing", "severity": "high",
-                             "detail": f"'{kw}' density {density:.1%} > 5% threshold"})
+                out.append(
+                    {
+                        "type": "keyword_stuffing",
+                        "severity": "high",
+                        "detail": f"'{kw}' density {density:.1%} > 5% threshold",
+                    }
+                )
         return out
 
     def _scan_proposal(self, proposal: dict[str, Any]) -> list[dict[str, Any]]:
@@ -148,25 +198,38 @@ class PolicyGuardAgent(Agent):
         text = str(proposal).lower()
         for t in _DECEPTIVE:
             if t in text:
-                out.append({"type": "deceptive_proposal", "severity": "critical",
-                             "detail": f"Prohibited phrase in proposal: '{t}'"})
+                out.append(
+                    {
+                        "type": "deceptive_proposal",
+                        "severity": "critical",
+                        "detail": f"Prohibited phrase in proposal: '{t}'",
+                    }
+                )
         for t in _SPAM:
             if t in text:
-                out.append({"type": "spam_proposal", "severity": "high",
-                             "detail": f"Spam technique in proposal: '{t}'"})
+                out.append(
+                    {
+                        "type": "spam_proposal",
+                        "severity": "high",
+                        "detail": f"Spam technique in proposal: '{t}'",
+                    }
+                )
         return out
 
     def _risk_level(self, violations: list[dict[str, Any]]) -> str:
         sevs = {v["severity"] for v in violations}
         for s in ("critical", "high", "medium"):
-            if s in sevs: return s
+            if s in sevs:
+                return s
         return "low"
 
     def _compliance_score(self, violations: list[dict[str, Any]]) -> float:
         penalty = {"critical": 0.30, "high": 0.15, "medium": 0.05}
         return max(0.0, 1.0 - sum(penalty.get(v["severity"], 0.0) for v in violations))
 
-    def _recommendations(self, violations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def _recommendations(
+        self, violations: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
         seen: set[str] = set()
         out: list[dict[str, Any]] = []
         actions = {
@@ -180,8 +243,15 @@ class PolicyGuardAgent(Agent):
         for v in violations:
             if v["type"] not in seen:
                 seen.add(v["type"])
-                out.append({"issue": v["type"], "severity": v["severity"],
-                             "action": actions.get(v["type"], "Review per Google Webmaster Guidelines.")})
+                out.append(
+                    {
+                        "issue": v["type"],
+                        "severity": v["severity"],
+                        "action": actions.get(
+                            v["type"], "Review per Google Webmaster Guidelines."
+                        ),
+                    }
+                )
         return out
 
     def _summary(self, violations: list[dict[str, Any]], score: float) -> str:
@@ -189,5 +259,7 @@ class PolicyGuardAgent(Agent):
             return f"Site is policy-compliant. Compliance score: {score:.0%}."
         c = sum(1 for v in violations if v["severity"] == "critical")
         h = sum(1 for v in violations if v["severity"] == "high")
-        return (f"Found {len(violations)} violations ({c} critical, {h} high). "
-                f"Compliance score: {score:.0%}. Immediate action required.")
+        return (
+            f"Found {len(violations)} violations ({c} critical, {h} high). "
+            f"Compliance score: {score:.0%}. Immediate action required."
+        )

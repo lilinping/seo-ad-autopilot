@@ -1,4 +1,5 @@
 """Shared helpers for domain service facades."""
+
 from __future__ import annotations
 
 import time

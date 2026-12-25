@@ -11,24 +11,25 @@ Phase 1 P1 changes (GAP-005 / SKL-002 / ContentGeneratorSkill):
 from __future__ import annotations
 
 import time
-from typing import Any, Optional
+from typing import Any
 
 from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
 
-
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _markdown_to_html(md: str) -> str:
     """Minimal Markdown → HTML conversion (no external deps required)."""
     import re
+
     html = md
     # Headings
     html = re.sub(r"^### (.+)$", r"<h3>\1</h3>", html, flags=re.MULTILINE)
-    html = re.sub(r"^## (.+)$",  r"<h2>\1</h2>", html, flags=re.MULTILINE)
-    html = re.sub(r"^# (.+)$",   r"<h1>\1</h1>", html, flags=re.MULTILINE)
+    html = re.sub(r"^## (.+)$", r"<h2>\1</h2>", html, flags=re.MULTILINE)
+    html = re.sub(r"^# (.+)$", r"<h1>\1</h1>", html, flags=re.MULTILINE)
     # Bold / italic
     html = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html)
-    html = re.sub(r"\*(.+?)\*",     r"<em>\1</em>", html)
+    html = re.sub(r"\*(.+?)\*", r"<em>\1</em>", html)
     # Bullet lists
     html = re.sub(r"^- (.+)$", r"<li>\1</li>", html, flags=re.MULTILINE)
     html = re.sub(r"(<li>.*?</li>\n?)+", r"<ul>\g<0></ul>", html, flags=re.DOTALL)
@@ -48,7 +49,7 @@ async def _llm_generate(
     task_type: str,
     max_tokens: int = 2000,
     project_id: str = "default",
-) -> Optional[str]:
+) -> str | None:
     """Call LLM via LLMCostRouter.  Returns None if LLM is unavailable."""
     try:
         from ..utils.llm_router import LLMCostRouter
@@ -66,8 +67,8 @@ async def _llm_generate(
         text = await _dispatch_llm(model_name, prompt, max_tokens)
         if text:
             # Estimate token counts (rough heuristic: 1 token ≈ 4 chars)
-            in_tokens  = len(prompt) // 4
-            out_tokens = len(text)   // 4
+            in_tokens = len(prompt) // 4
+            out_tokens = len(text) // 4
             router.cache(cache_key, text, model_name, task_type, in_tokens, out_tokens)
         return text
 
@@ -75,7 +76,7 @@ async def _llm_generate(
         return None
 
 
-async def _dispatch_llm(model_name: str, prompt: str, max_tokens: int) -> Optional[str]:
+async def _dispatch_llm(model_name: str, prompt: str, max_tokens: int) -> str | None:
     """Dispatch to the appropriate provider SDK based on model name."""
     import os
 
@@ -86,6 +87,9 @@ async def _dispatch_llm(model_name: str, prompt: str, max_tokens: int) -> Option
             return None
         try:
             import openai
+        except ImportError:
+            return None
+        try:
             client = openai.AsyncOpenAI(api_key=api_key)
             resp = await client.chat.completions.create(
                 model=model_name,
@@ -94,7 +98,14 @@ async def _dispatch_llm(model_name: str, prompt: str, max_tokens: int) -> Option
                 temperature=0.7,
             )
             return resp.choices[0].message.content
-        except Exception:
+        except (
+            openai.OpenAIError,
+            OSError,
+            ValueError,
+            TypeError,
+            AttributeError,
+            LookupError,
+        ):
             return None
 
     # ── Anthropic / Claude ───────────────────────────────────────────────────
@@ -104,6 +115,9 @@ async def _dispatch_llm(model_name: str, prompt: str, max_tokens: int) -> Option
             return None
         try:
             import anthropic
+        except ImportError:
+            return None
+        try:
             client = anthropic.AsyncAnthropic(api_key=api_key)
             msg = await client.messages.create(
                 model=model_name,
@@ -111,7 +125,14 @@ async def _dispatch_llm(model_name: str, prompt: str, max_tokens: int) -> Option
                 messages=[{"role": "user", "content": prompt}],
             )
             return msg.content[0].text if msg.content else None
-        except Exception:
+        except (
+            anthropic.APIError,
+            OSError,
+            ValueError,
+            TypeError,
+            AttributeError,
+            LookupError,
+        ):
             return None
 
     # ── Google Gemini ────────────────────────────────────────────────────────
@@ -121,11 +142,22 @@ async def _dispatch_llm(model_name: str, prompt: str, max_tokens: int) -> Option
             return None
         try:
             import google.generativeai as genai
+            from google.api_core.exceptions import GoogleAPIError
+        except ImportError:
+            return None
+        try:
             genai.configure(api_key=api_key)
             model = genai.GenerativeModel(model_name)
             resp = model.generate_content(prompt)
             return resp.text
-        except Exception:
+        except (
+            GoogleAPIError,
+            OSError,
+            ValueError,
+            TypeError,
+            AttributeError,
+            LookupError,
+        ):
             return None
 
     # ── DeepSeek ─────────────────────────────────────────────────────────────
@@ -135,6 +167,9 @@ async def _dispatch_llm(model_name: str, prompt: str, max_tokens: int) -> Option
             return None
         try:
             import openai
+        except ImportError:
+            return None
+        try:
             client = openai.AsyncOpenAI(
                 api_key=api_key,
                 base_url="https://api.deepseek.com/v1",
@@ -146,13 +181,21 @@ async def _dispatch_llm(model_name: str, prompt: str, max_tokens: int) -> Option
                 temperature=0.7,
             )
             return resp.choices[0].message.content
-        except Exception:
+        except (
+            openai.OpenAIError,
+            OSError,
+            ValueError,
+            TypeError,
+            AttributeError,
+            LookupError,
+        ):
             return None
 
     return None
 
 
 # ── Prompt builders ───────────────────────────────────────────────────────────
+
 
 def _build_faq_prompt(
     topic: str,
@@ -236,6 +279,7 @@ def _build_howto_prompt(
 
 
 # ── Template fallbacks ────────────────────────────────────────────────────────
+
 
 def _template_faq(topic: str, keywords: list[str], word_count: int) -> str:
     kw = keywords[0] if keywords else topic
@@ -337,6 +381,7 @@ You have successfully completed the {topic.lower()} process. Monitor your result
 
 # ── Main Skill classes ────────────────────────────────────────────────────────
 
+
 class ContentGeneratorSkill(Skill):
     """Content Generator — async LLM-powered SEO content generation.
 
@@ -367,16 +412,16 @@ class ContentGeneratorSkill(Skill):
     def risk_level(self) -> SkillRiskLevel:
         return SkillRiskLevel.MEDIUM
 
-    async def execute(self, skill_input: SkillInput) -> SkillOutput:   # type: ignore[override]
+    async def execute(self, skill_input: SkillInput) -> SkillOutput:  # type: ignore[override]
         start_time = time.time()
 
-        params       = skill_input.params
+        params = skill_input.params
         content_type = params.get("content_type", params.get("type", "article"))
-        topic        = params.get("topic") or params.get("url") or "general topic"
-        keywords     = params.get("keywords") or params.get("target_keywords") or []
-        tone         = params.get("tone", "professional")
-        word_count   = int(params.get("word_count", 800))
-        locale       = params.get("locale", "en")
+        topic = params.get("topic") or params.get("url") or "general topic"
+        keywords = params.get("keywords") or params.get("target_keywords") or []
+        tone = params.get("tone", "professional")
+        word_count = int(params.get("word_count", 800))
+        locale = params.get("locale", "en")
 
         # ── Build prompt ─────────────────────────────────────────────────────
         if content_type == "faq":
@@ -429,12 +474,16 @@ class ContentGeneratorSkill(Skill):
     def execute_sync(self, skill_input: SkillInput) -> SkillOutput:
         """Synchronous wrapper for non-async callers."""
         import asyncio
+
         try:
             loop = asyncio.get_event_loop()
             if loop.is_running():
                 import concurrent.futures
+
                 with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                    return pool.submit(asyncio.run, self.execute(skill_input)).result(timeout=60)
+                    return pool.submit(asyncio.run, self.execute(skill_input)).result(
+                        timeout=60
+                    )
             return loop.run_until_complete(self.execute(skill_input))
         except RuntimeError:
             return asyncio.run(self.execute(skill_input))
@@ -443,12 +492,30 @@ class ContentGeneratorSkill(Skill):
         return {
             "type": "object",
             "properties": {
-                "topic":        {"type": "string",  "description": "Content topic"},
-                "content_type": {"type": "string",  "enum": ["faq", "article", "howto", "listicle", "comparison"]},
-                "keywords":     {"type": "array",   "items": {"type": "string"}, "description": "Target keywords"},
-                "tone":         {"type": "string",  "enum": ["professional", "authoritative", "conversational", "technical"]},
-                "word_count":   {"type": "integer", "minimum": 100, "maximum": 5000},
-                "locale":       {"type": "string",  "description": "BCP-47 locale, e.g. en, zh-CN"},
+                "topic": {"type": "string", "description": "Content topic"},
+                "content_type": {
+                    "type": "string",
+                    "enum": ["faq", "article", "howto", "listicle", "comparison"],
+                },
+                "keywords": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Target keywords",
+                },
+                "tone": {
+                    "type": "string",
+                    "enum": [
+                        "professional",
+                        "authoritative",
+                        "conversational",
+                        "technical",
+                    ],
+                },
+                "word_count": {"type": "integer", "minimum": 100, "maximum": 5000},
+                "locale": {
+                    "type": "string",
+                    "description": "BCP-47 locale, e.g. en, zh-CN",
+                },
             },
             "required": ["topic"],
         }
@@ -475,9 +542,11 @@ class SchemaBuilderSkill(Skill):
 
     async def execute(self, skill_input: SkillInput) -> SkillOutput:  # type: ignore[override]
         start_time = time.time()
-        schema_type = skill_input.params.get("content_type", skill_input.params.get("type", "FAQPage"))
-        url         = skill_input.params.get("url", "")
-        data        = skill_input.params.get("data", {})
+        schema_type = skill_input.params.get(
+            "content_type", skill_input.params.get("type", "FAQPage")
+        )
+        url = skill_input.params.get("url", "")
+        data = skill_input.params.get("data", {})
 
         schema_templates: dict[str, dict] = {
             "FAQPage": {
@@ -551,9 +620,19 @@ class SchemaBuilderSkill(Skill):
         return {
             "type": "object",
             "properties": {
-                "url":          {"type": "string"},
-                "content_type": {"type": "string", "enum": ["FAQPage", "Product", "Article", "Organization", "HowTo", "LocalBusiness"]},
-                "data":         {"type": "object"},
+                "url": {"type": "string"},
+                "content_type": {
+                    "type": "string",
+                    "enum": [
+                        "FAQPage",
+                        "Product",
+                        "Article",
+                        "Organization",
+                        "HowTo",
+                        "LocalBusiness",
+                    ],
+                },
+                "data": {"type": "object"},
             },
             "required": ["url"],
         }

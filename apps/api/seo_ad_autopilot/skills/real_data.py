@@ -15,16 +15,18 @@ import json
 import os
 import subprocess
 import time
+from http.client import HTTPException
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
 
-
-SKILLS_DIR = Path(os.environ.get(
-    "CLAWHUB_SKILLS_DIR",
-    os.path.expanduser("~/.openclaw/workspace/skills"),
-))
+SKILLS_DIR = Path(
+    os.environ.get(
+        "CLAWHUB_SKILLS_DIR",
+        os.path.expanduser("~/.openclaw/workspace/skills"),
+    )
+)
 
 
 class DataForKeywordResearchSkill(Skill):
@@ -102,7 +104,6 @@ class DataForKeywordResearchSkill(Skill):
             keywords = params.get("keywords", [])
             location = params.get("location", "United States")
 
-            main_py = scripts_dir / "main.py"
             sys_path = str(scripts_dir)
 
             if operation == "keyword_research" and keyword:
@@ -145,8 +146,15 @@ print(json.dumps(result, default=str))
 
             proc = subprocess.run(
                 [str(Path(os.environ.get("PYTHON", "python"))), "-c", code],
-                capture_output=True, text=True, timeout=120,
-                env={**os.environ, "DATAFORSEO_LOGIN": login, "DATAFORSEO_PASSWORD": password},
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=120,
+                env={
+                    **os.environ,
+                    "DATAFORSEO_LOGIN": login,
+                    "DATAFORSEO_PASSWORD": password,
+                },
                 cwd=str(scripts_dir),
             )
 
@@ -172,12 +180,14 @@ print(json.dumps(result, default=str))
 
         except subprocess.TimeoutExpired:
             return self._create_output(
-                success=False, error="DataForSEO API call timed out (120s)",
+                success=False,
+                error="DataForSEO API call timed out (120s)",
                 execution_time_ms=int((time.time() - start_time) * 1000),
             )
-        except Exception as e:
+        except (subprocess.SubprocessError, OSError, TypeError, ValueError) as e:
             return self._create_output(
-                success=False, error=str(e),
+                success=False,
+                error=str(e),
                 execution_time_ms=int((time.time() - start_time) * 1000),
             )
 
@@ -211,12 +221,19 @@ class AhrefsSiteExplorerSkill(Skill):
         return {
             "type": "object",
             "properties": {
-                "domain": {"type": "string", "description": "Target domain (e.g. example.com)"},
+                "domain": {
+                    "type": "string",
+                    "description": "Target domain (e.g. example.com)",
+                },
                 "endpoint": {
                     "type": "string",
                     "enum": [
-                        "metrics", "backlinks_stats", "domain_rating",
-                        "top_pages", "organic_keywords", "overview",
+                        "metrics",
+                        "backlinks_stats",
+                        "domain_rating",
+                        "top_pages",
+                        "organic_keywords",
+                        "overview",
                     ],
                     "default": "overview",
                 },
@@ -237,8 +254,8 @@ class AhrefsSiteExplorerSkill(Skill):
                     execution_time_ms=int((time.time() - start_time) * 1000),
                 )
 
-            import urllib.request
             import urllib.parse
+            import urllib.request
 
             domain = params.get("domain") or params.get("target", "")
             endpoint = params.get("endpoint", "overview")
@@ -253,14 +270,19 @@ class AhrefsSiteExplorerSkill(Skill):
                     ("metrics", ""),
                     ("backlinks-stats", ""),
                     ("domain-rating", ""),
-                    ("top-pages", f"&limit={limit}&select=url,sum_traffic,keywords&order_by=sum_traffic:desc"),
+                    (
+                        "top-pages",
+                        f"&limit={limit}&select=url,sum_traffic,keywords&order_by=sum_traffic:desc",
+                    ),
                 ]:
                     url = f"{base}/{ep}?date={today}&target={urllib.parse.quote(domain)}{extra}"
-                    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+                    req = urllib.request.Request(
+                        url, headers={"Authorization": f"Bearer {token}"}
+                    )
                     try:
                         with urllib.request.urlopen(req, timeout=15) as resp:
                             results[ep.replace("-", "_")] = json.loads(resp.read())
-                    except Exception as e:
+                    except (OSError, HTTPException, ValueError, TypeError) as e:
                         results[ep.replace("-", "_")] = {"error": str(e)}
                 data = results
             else:
@@ -269,20 +291,28 @@ class AhrefsSiteExplorerSkill(Skill):
                 if endpoint == "top_pages":
                     extra = f"&limit={limit}&select=url,sum_traffic,keywords&order_by=sum_traffic:desc"
                 url = f"{base}/{ep}?date={today}&target={urllib.parse.quote(domain)}{extra}"
-                req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+                req = urllib.request.Request(
+                    url, headers={"Authorization": f"Bearer {token}"}
+                )
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     data = json.loads(resp.read())
 
             elapsed_ms = int((time.time() - start_time) * 1000)
             return self._create_output(
                 success=True,
-                result={"source": "ahrefs", "domain": domain, "endpoint": endpoint, "data": data},
+                result={
+                    "source": "ahrefs",
+                    "domain": domain,
+                    "endpoint": endpoint,
+                    "data": data,
+                },
                 execution_time_ms=elapsed_ms,
             )
 
-        except Exception as e:
+        except (OSError, HTTPException, ValueError, TypeError) as e:
             return self._create_output(
-                success=False, error=str(e),
+                success=False,
+                error=str(e),
                 execution_time_ms=int((time.time() - start_time) * 1000),
             )
 
@@ -334,8 +364,8 @@ class AhrefsKeywordExplorerSkill(Skill):
                     execution_time_ms=int((time.time() - start_time) * 1000),
                 )
 
-            import urllib.request
             import urllib.parse
+            import urllib.request
 
             keyword = params["keyword"]
             country = params.get("country", "us")
@@ -345,20 +375,28 @@ class AhrefsKeywordExplorerSkill(Skill):
                 f"https://api.ahrefs.com/v3/keywords-explorer/keyword-overview"
                 f"?date={today}&keyword={urllib.parse.quote(keyword)}&country={country}"
             )
-            req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+            req = urllib.request.Request(
+                url, headers={"Authorization": f"Bearer {token}"}
+            )
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read())
 
             elapsed_ms = int((time.time() - start_time) * 1000)
             return self._create_output(
                 success=True,
-                result={"source": "ahrefs", "keyword": keyword, "country": country, "data": data},
+                result={
+                    "source": "ahrefs",
+                    "keyword": keyword,
+                    "country": country,
+                    "data": data,
+                },
                 execution_time_ms=elapsed_ms,
             )
 
-        except Exception as e:
+        except (OSError, HTTPException, ValueError, TypeError) as e:
             return self._create_output(
-                success=False, error=str(e),
+                success=False,
+                error=str(e),
                 execution_time_ms=int((time.time() - start_time) * 1000),
             )
 
@@ -396,14 +434,29 @@ class AmazonAdsReporterSkill(Skill):
             "type": "object",
             "properties": {
                 "profile_id": {"type": "integer"},
-                "region": {"type": "string", "enum": ["NA", "EU", "FE"], "default": "NA"},
+                "region": {
+                    "type": "string",
+                    "enum": ["NA", "EU", "FE"],
+                    "default": "NA",
+                },
                 "report_type_id": {"type": "string"},
-                "ad_product": {"type": "string", "enum": ["SPONSORED_PRODUCTS", "SPONSORED_BRANDS", "SPONSORED_DISPLAY"]},
+                "ad_product": {
+                    "type": "string",
+                    "enum": [
+                        "SPONSORED_PRODUCTS",
+                        "SPONSORED_BRANDS",
+                        "SPONSORED_DISPLAY",
+                    ],
+                },
                 "group_by": {"type": "array", "items": {"type": "string"}},
                 "columns": {"type": "array", "items": {"type": "string"}},
                 "start_date": {"type": "string"},
                 "end_date": {"type": "string"},
-                "time_unit": {"type": "string", "enum": ["DAILY", "SUMMARY"], "default": "SUMMARY"},
+                "time_unit": {
+                    "type": "string",
+                    "enum": ["DAILY", "SUMMARY"],
+                    "default": "SUMMARY",
+                },
                 "filters": {"type": "array", "items": {"type": "object"}},
             },
         }
@@ -427,7 +480,17 @@ class AmazonAdsReporterSkill(Skill):
                 "reportTypeId": params.get("report_type_id", ""),
                 "adProduct": params.get("ad_product", "SPONSORED_PRODUCTS"),
                 "groupBy": params.get("group_by", ["campaign"]),
-                "columns": params.get("columns", ["date", "campaignId", "campaignName", "impressions", "clicks", "cost"]),
+                "columns": params.get(
+                    "columns",
+                    [
+                        "date",
+                        "campaignId",
+                        "campaignName",
+                        "impressions",
+                        "clicks",
+                        "cost",
+                    ],
+                ),
                 "startDate": params.get("start_date", ""),
                 "endDate": params.get("end_date", ""),
                 "timeUnit": params.get("time_unit", "SUMMARY"),
@@ -437,7 +500,10 @@ class AmazonAdsReporterSkill(Skill):
 
             proc = subprocess.run(
                 ["python", str(script), json.dumps(payload)],
-                capture_output=True, text=True, timeout=900,
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=900,
             )
 
             elapsed_ms = int((time.time() - start_time) * 1000)
@@ -453,7 +519,8 @@ class AmazonAdsReporterSkill(Skill):
                 result = json.loads(proc.stdout)
             except json.JSONDecodeError:
                 return self._create_output(
-                    success=False, error=f"Invalid response: {proc.stdout[:500]}",
+                    success=False,
+                    error=f"Invalid response: {proc.stdout[:500]}",
                     execution_time_ms=elapsed_ms,
                 )
 
@@ -466,12 +533,14 @@ class AmazonAdsReporterSkill(Skill):
 
         except subprocess.TimeoutExpired:
             return self._create_output(
-                success=False, error="Amazon Ads report timed out (15min)",
+                success=False,
+                error="Amazon Ads report timed out (15min)",
                 execution_time_ms=int((time.time() - start_time) * 1000),
             )
-        except Exception as e:
+        except (subprocess.SubprocessError, OSError, TypeError, ValueError) as e:
             return self._create_output(
-                success=False, error=str(e),
+                success=False,
+                error=str(e),
                 execution_time_ms=int((time.time() - start_time) * 1000),
             )
 
@@ -530,7 +599,8 @@ class AmazonAdsNodeReporterSkill(Skill):
                 script = self.SCRIPT_DIR / "keyword-report.js"
             else:
                 return self._create_output(
-                    success=False, error=f"Unknown operation: {operation}",
+                    success=False,
+                    error=f"Unknown operation: {operation}",
                     execution_time_ms=int((time.time() - start_time) * 1000),
                 )
 
@@ -545,17 +615,26 @@ class AmazonAdsNodeReporterSkill(Skill):
             if operation == "keyword_report":
                 cmd.extend(["--days", str(days)])
 
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            proc = subprocess.run(
+                cmd, capture_output=True, check=False, text=True, timeout=120
+            )
 
             elapsed_ms = int((time.time() - start_time) * 1000)
 
             if proc.returncode != 0:
                 return self._create_output(
-                    success=False, error=proc.stderr[:500],
+                    success=False,
+                    error=proc.stderr[:500],
                     execution_time_ms=elapsed_ms,
                 )
 
-            output_file = Path.home() / ".openclaw" / "workspace" / "tmp" / "amazon-report-latest.json"
+            output_file = (
+                Path.home()
+                / ".openclaw"
+                / "workspace"
+                / "tmp"
+                / "amazon-report-latest.json"
+            )
             data = {}
             if output_file.exists():
                 try:
@@ -576,11 +655,13 @@ class AmazonAdsNodeReporterSkill(Skill):
 
         except subprocess.TimeoutExpired:
             return self._create_output(
-                success=False, error="Amazon Ads Node script timed out",
+                success=False,
+                error="Amazon Ads Node script timed out",
                 execution_time_ms=int((time.time() - start_time) * 1000),
             )
-        except Exception as e:
+        except (subprocess.SubprocessError, OSError, TypeError, ValueError) as e:
             return self._create_output(
-                success=False, error=str(e),
+                success=False,
+                error=str(e),
                 execution_time_ms=int((time.time() - start_time) * 1000),
             )

@@ -7,13 +7,20 @@ Usage:
     t("agent.analysis_complete", locale="zh-CN")  # → "分析完成"
 """
 
-from .translator import Translator, t, set_locale, get_locale, get_translator, SUPPORTED_LOCALES
+from .translator import (
+    SUPPORTED_LOCALES,
+    Translator,
+    get_locale,
+    get_translator,
+    set_locale,
+    t,
+)
 
 __all__ = [
+    "SUPPORTED_LOCALES",
     "Translator",
-    "t",
-    "set_locale",
     "get_locale",
     "get_translator",
-    "SUPPORTED_LOCALES",
+    "set_locale",
+    "t",
 ]

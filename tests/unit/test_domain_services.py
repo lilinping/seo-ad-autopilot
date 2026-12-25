@@ -36,7 +36,9 @@ async def test_content_service_generates_template_content():
 
 @pytest.mark.asyncio
 async def test_ad_service_returns_ad_readiness_report():
-    result = await AdService().run(url="https://example.com", site_data={"monthly_visits": 25000, "has_blog": True})
+    result = await AdService().run(
+        url="https://example.com", site_data={"monthly_visits": 25000, "has_blog": True}
+    )
 
     assert result["status"] == "complete"
     assert result["success"] is True
@@ -60,7 +62,11 @@ async def test_ranking_service_creates_rank_snapshot():
 async def test_competitor_service_creates_keyword_gap():
     result = await CompetitorService().run(
         action="keyword_gap",
-        context={"competitor_data": {"competitor.example": {"keyword_positions": {"seo audit": 4}}}},
+        context={
+            "competitor_data": {
+                "competitor.example": {"keyword_positions": {"seo audit": 4}}
+            }
+        },
     )
 
     assert result["status"] == "complete"
@@ -70,7 +76,9 @@ async def test_competitor_service_creates_keyword_gap():
 
 @pytest.mark.asyncio
 async def test_report_service_builds_summary_report():
-    result = await ReportService().run(title="Audit", sections={"summary": {"score": 80}})
+    result = await ReportService().run(
+        title="Audit", sections={"summary": {"score": 80}}
+    )
 
     assert result["status"] == "complete"
     assert result["success"] is True
@@ -92,12 +100,39 @@ async def test_notification_service_handles_unconfigured_channels():
     ("service", "kwargs", "expected_type"),
     [
         (CrawlService(), {"url": "https://example.com"}, "crawl"),
-        (ContentService(), {"topic": "SEO checklist", "content_type": "faq"}, "content"),
-        (AdService(), {"url": "https://example.com", "site_data": {"monthly_visits": 12000}}, "ad"),
-        (CompetitorService(), {"url": "https://example.com", "competitors": ["https://competitor.example"]}, "competitor"),
-        (RankingService(), {"url": "https://example.com", "keywords": ["seo tool"]}, "ranking"),
-        (ReportService(), {"url": "https://example.com", "analysis_data": {"recommendations": []}}, "report"),
-        (NotificationService(), {"title": "Smoke", "message": "Service check"}, "notification"),
+        (
+            ContentService(),
+            {"topic": "SEO checklist", "content_type": "faq"},
+            "content",
+        ),
+        (
+            AdService(),
+            {"url": "https://example.com", "site_data": {"monthly_visits": 12000}},
+            "ad",
+        ),
+        (
+            CompetitorService(),
+            {
+                "url": "https://example.com",
+                "competitors": ["https://competitor.example"],
+            },
+            "competitor",
+        ),
+        (
+            RankingService(),
+            {"url": "https://example.com", "keywords": ["seo tool"]},
+            "ranking",
+        ),
+        (
+            ReportService(),
+            {"url": "https://example.com", "analysis_data": {"recommendations": []}},
+            "report",
+        ),
+        (
+            NotificationService(),
+            {"title": "Smoke", "message": "Service check"},
+            "notification",
+        ),
     ],
 )
 async def test_services_keep_smoke_contract(service, kwargs, expected_type):

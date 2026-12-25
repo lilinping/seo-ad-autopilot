@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from .base import (
     GEOOptimization,
     SearchEngine,
@@ -17,32 +15,32 @@ from .base import (
 
 class ChatGPTGEOEngine(SearchEngine):
     """ChatGPT as a generative search engine.
-    
+
     Optimizing for ChatGPT means:
     - Creating content that AI can easily cite
     - Structured data that helps AI understand entities
     - Clear, factual content with strong authority signals
     """
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.CHATGPT
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "ChatGPT"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         """ChatGPT doesn't have a traditional search API for rankings.
-        
+
         Instead, we analyze how content appears in ChatGPT responses.
         """
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         """Analyze how site content appears in ChatGPT responses."""
         return SiteAnalysis(
@@ -51,7 +49,7 @@ class ChatGPTGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         """Get ChatGPT-specific GEO optimizations."""
         return GEOOptimization(
@@ -85,7 +83,7 @@ class ChatGPTGEOEngine(SearchEngine):
             ],
             confidence=0.8,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         """Get ChatGPT-specific GEO recommendations."""
         return [

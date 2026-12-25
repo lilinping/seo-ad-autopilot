@@ -24,28 +24,28 @@ from .base import (
 
 class ERNIEBotGEOEngine(SearchEngine):
     """文心一言 (ERNIE Bot) GEO Engine.
-    
+
     百度的 AI 搜索引擎，优化要点：
     - 结构化数据
     - 百度生态整合
     - 中文内容质量
     """
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "文心一言"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -53,7 +53,7 @@ class ERNIEBotGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         return GEOOptimization(
             engine=self.category,
@@ -81,7 +81,7 @@ class ERNIEBotGEOEngine(SearchEngine):
             ],
             confidence=0.8,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         return [
             "优化百度生态内容整合",
@@ -95,28 +95,28 @@ class ERNIEBotGEOEngine(SearchEngine):
 
 class QwenGEOEngine(SearchEngine):
     """通义千问 (Qwen) GEO Engine.
-    
+
     阿里的 AI 搜索引擎，优化要点：
     - 阿里生态整合
     - 电商内容优化
     - 结构化信息
     """
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "通义千问"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -124,7 +124,7 @@ class QwenGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         return GEOOptimization(
             engine=self.category,
@@ -150,7 +150,7 @@ class QwenGEOEngine(SearchEngine):
             ],
             confidence=0.8,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         return [
             "优化阿里生态内容整合",
@@ -163,28 +163,28 @@ class QwenGEOEngine(SearchEngine):
 
 class SparkGEOEngine(SearchEngine):
     """讯飞星火 (Spark) GEO Engine.
-    
+
     科大讯飞的 AI 搜索引擎，优化要点：
     - 教育内容优化
     - 知识图谱整合
     - 语音搜索优化
     """
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "讯飞星火"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -192,7 +192,7 @@ class SparkGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         return GEOOptimization(
             engine=self.category,
@@ -218,7 +218,7 @@ class SparkGEOEngine(SearchEngine):
             ],
             confidence=0.75,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         return [
             "优化教育内容结构",
@@ -231,28 +231,28 @@ class SparkGEOEngine(SearchEngine):
 
 class DoubaoGEOEngine(SearchEngine):
     """豆包 (Doubao) GEO Engine.
-    
+
     字节跳动的 AI 搜索引擎，优化要点：
     - 短视频内容整合
     - 今日头条生态
     - 娱乐内容优化
     """
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "豆包"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -260,7 +260,7 @@ class DoubaoGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         return GEOOptimization(
             engine=self.category,
@@ -286,7 +286,7 @@ class DoubaoGEOEngine(SearchEngine):
             ],
             confidence=0.75,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         return [
             "优化字节跳动生态内容",
@@ -299,28 +299,28 @@ class DoubaoGEOEngine(SearchEngine):
 
 class KimiGEOEngine(SearchEngine):
     """Kimi (Moonshot AI) GEO Engine.
-    
+
     月之暗面的 AI 搜索引擎，优化要点：
     - 长文本内容优化
     - 学术内容整合
             - 专业领域优化
     """
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "Kimi"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -328,7 +328,7 @@ class KimiGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         return GEOOptimization(
             engine=self.category,
@@ -354,7 +354,7 @@ class KimiGEOEngine(SearchEngine):
             ],
             confidence=0.8,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         return [
             "优化长文本内容结构",
@@ -367,28 +367,28 @@ class KimiGEOEngine(SearchEngine):
 
 class DeepSeekGEOEngine(SearchEngine):
     """DeepSeek GEO Engine.
-    
+
     深度求索的 AI 搜索引擎，优化要点：
     - 技术内容优化
     - 代码相关内容
     - 开源生态整合
     """
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "DeepSeek"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -396,7 +396,7 @@ class DeepSeekGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         return GEOOptimization(
             engine=self.category,
@@ -422,7 +422,7 @@ class DeepSeekGEOEngine(SearchEngine):
             ],
             confidence=0.8,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         return [
             "优化技术内容结构",

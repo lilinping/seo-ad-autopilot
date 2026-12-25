@@ -10,7 +10,7 @@ Endpoints:
 from __future__ import annotations
 
 import time
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -30,8 +30,12 @@ class SERPTrackRequest(BaseModel):
     url: str
     keywords: list[str]
     track_features: list[str] = [
-        "featured_snippet", "people_also_ask", "image_pack",
-        "video_carousel", "ai_overview", "local_pack",
+        "featured_snippet",
+        "people_also_ask",
+        "image_pack",
+        "video_carousel",
+        "ai_overview",
+        "local_pack",
     ]
 
 
@@ -45,8 +49,8 @@ class RankAlertRequest(BaseModel):
     url: str
     keywords: list[str]
     threshold: int = 5
-    webhook_url: Optional[str] = None
-    email: Optional[str] = None
+    webhook_url: str | None = None
+    email: str | None = None
 
 
 @router.post("/snapshot")

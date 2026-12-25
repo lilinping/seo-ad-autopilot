@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import base64
+import logging
 import os
 import random
 import re
 import time
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlparse, urlsplit
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 from .models import PagePerformanceBudget, PageSnapshot
@@ -41,7 +43,7 @@ def _browser_user_agents() -> list[str]:
     return [_browser_user_agent()]
 
 
-def _coerce_int(value: Any, fallback: int, minimum: Optional[int] = None) -> int:
+def _coerce_int(value: Any, fallback: int, minimum: int | None = None) -> int:
     try:
         parsed = int(value)
     except (TypeError, ValueError):
@@ -66,7 +68,11 @@ def _coerce_bool(value: Any, fallback: bool) -> bool:
 
 
 def _browser_js_enabled() -> bool:
-    return os.getenv("SEO_AD_BOT_BROWSER_CRAWL_JS_ENABLED", "true").lower() in {"1", "true", "yes"}
+    return os.getenv("SEO_AD_BOT_BROWSER_CRAWL_JS_ENABLED", "true").lower() in {
+        "1",
+        "true",
+        "yes",
+    }
 
 
 def _browser_backoff_ms() -> int:
@@ -94,7 +100,11 @@ def _browser_anti_bot_escalation_threshold() -> int:
 
 
 def _browser_proxy_rotation_strategy() -> str:
-    value = str(os.getenv("SEO_AD_BOT_BROWSER_CRAWL_PROXY_ROTATION", "round_robin")).strip().lower()
+    value = (
+        str(os.getenv("SEO_AD_BOT_BROWSER_CRAWL_PROXY_ROTATION", "round_robin"))
+        .strip()
+        .lower()
+    )
     if value in {"random", "shuffle"}:
         return "random"
     return "round_robin"
@@ -118,7 +128,7 @@ def _coerce_proxy_server(raw: str) -> str:
     return value
 
 
-def _parse_proxy_entry(raw: str) -> Optional[dict[str, str]]:
+def _parse_proxy_entry(raw: str) -> dict[str, str] | None:
     proxy_server = _coerce_proxy_server(raw)
     if not proxy_server:
         return None
@@ -159,7 +169,7 @@ def _parse_proxy_pool(*, single_proxy: str, multi_proxy: Any) -> list[dict[str, 
     return parsed
 
 
-def _resolve_runtime_proxies(options: Optional[dict[str, Any]]) -> list[dict[str, str]]:
+def _resolve_runtime_proxies(options: dict[str, Any] | None) -> list[dict[str, str]]:
     if not options:
         return _browser_proxies()
     single_proxy = str(options.get("proxy") or "").strip()
@@ -170,7 +180,7 @@ def _resolve_runtime_proxies(options: Optional[dict[str, Any]]) -> list[dict[str
     return _browser_proxies()
 
 
-def _resolve_runtime_proxy_rotation(options: Optional[dict[str, Any]]) -> str:
+def _resolve_runtime_proxy_rotation(options: dict[str, Any] | None) -> str:
     if not options:
         return _browser_proxy_rotation_strategy()
     raw = str(options.get("proxyRotation") or "").strip().lower()
@@ -179,7 +189,7 @@ def _resolve_runtime_proxy_rotation(options: Optional[dict[str, Any]]) -> str:
     return _browser_proxy_rotation_strategy()
 
 
-def _resolve_runtime_user_agents(options: Optional[dict[str, Any]]) -> list[str]:
+def _resolve_runtime_user_agents(options: dict[str, Any] | None) -> list[str]:
     if not options:
         return _browser_user_agents()
     configured = _split_values(options.get("userAgents"))
@@ -191,7 +201,7 @@ def _resolve_runtime_user_agents(options: Optional[dict[str, Any]]) -> list[str]
     return _browser_user_agents()
 
 
-def _resolve_runtime_headers(options: Optional[dict[str, Any]]) -> dict[str, str]:
+def _resolve_runtime_headers(options: dict[str, Any] | None) -> dict[str, str]:
     headers = _browser_extra_headers()
     if not options:
         return headers
@@ -205,63 +215,70 @@ def _resolve_runtime_headers(options: Optional[dict[str, Any]]) -> dict[str, str
     return headers
 
 
-def _resolve_runtime_timeout_ms(options: Optional[dict[str, Any]]) -> int:
+def _resolve_runtime_timeout_ms(options: dict[str, Any] | None) -> int:
     fallback = _browser_timeout_ms()
     if not options:
         return fallback
     return _coerce_int(options.get("timeoutMs"), fallback, minimum=2000)
 
 
-def _resolve_runtime_retry_count(options: Optional[dict[str, Any]]) -> int:
+def _resolve_runtime_retry_count(options: dict[str, Any] | None) -> int:
     fallback = _browser_retry_count()
     if not options:
         return fallback
     return _coerce_int(options.get("retryCount"), fallback, minimum=0)
 
 
-def _resolve_runtime_js_enabled(options: Optional[dict[str, Any]]) -> bool:
+def _resolve_runtime_js_enabled(options: dict[str, Any] | None) -> bool:
     fallback = _browser_js_enabled()
     if not options:
         return fallback
     return _coerce_bool(options.get("jsEnabled"), fallback)
 
 
-def _resolve_runtime_backoff_ms(options: Optional[dict[str, Any]]) -> int:
+def _resolve_runtime_backoff_ms(options: dict[str, Any] | None) -> int:
     fallback = _browser_backoff_ms()
     if not options:
         return fallback
     return _coerce_int(options.get("backoffMs"), fallback, minimum=50)
 
 
-def _resolve_runtime_jitter_ms(options: Optional[dict[str, Any]]) -> int:
+def _resolve_runtime_jitter_ms(options: dict[str, Any] | None) -> int:
     fallback = _browser_jitter_ms()
     if not options:
         return fallback
     return _coerce_int(options.get("jitterMs"), fallback, minimum=0)
 
 
-def _resolve_runtime_antibot_escalation_threshold(options: Optional[dict[str, Any]]) -> int:
+def _resolve_runtime_antibot_escalation_threshold(
+    options: dict[str, Any] | None,
+) -> int:
     fallback = _browser_anti_bot_escalation_threshold()
     if not options:
         return fallback
     return _coerce_int(options.get("antiBotEscalationThreshold"), fallback, minimum=1)
 
 
-def _runtime_overrides_summary(options: Optional[dict[str, Any]]) -> dict[str, Any]:
+def _runtime_overrides_summary(options: dict[str, Any] | None) -> dict[str, Any]:
     if not options:
         return {}
     return {
         "timeoutMs": options.get("timeoutMs"),
         "retryCount": options.get("retryCount"),
-        "userAgentsConfigured": len(_split_values(options.get("userAgents"))) > 0 or bool(str(options.get("userAgent") or "").strip()),
-        "proxyConfigured": bool(str(options.get("proxy") or "").strip() or _split_values(options.get("proxies"))),
+        "userAgentsConfigured": len(_split_values(options.get("userAgents"))) > 0
+        or bool(str(options.get("userAgent") or "").strip()),
+        "proxyConfigured": bool(
+            str(options.get("proxy") or "").strip()
+            or _split_values(options.get("proxies"))
+        ),
         "proxyRotation": str(options.get("proxyRotation") or "").strip() or None,
         "jsEnabled": options.get("jsEnabled"),
-        "headersConfigured": isinstance(options.get("extraHeaders"), dict) and bool(options.get("extraHeaders")),
+        "headersConfigured": isinstance(options.get("extraHeaders"), dict)
+        and bool(options.get("extraHeaders")),
     }
 
 
-def _sanitized_proxy(proxy: Optional[dict[str, str]]) -> Optional[dict[str, Any]]:
+def _sanitized_proxy(proxy: dict[str, str] | None) -> dict[str, Any] | None:
     if not proxy:
         return None
     return {
@@ -270,7 +287,9 @@ def _sanitized_proxy(proxy: Optional[dict[str, str]]) -> Optional[dict[str, Any]
     }
 
 
-def _select_proxy(proxies: list[dict[str, str]], attempt: int, strategy: str) -> Optional[dict[str, str]]:
+def _select_proxy(
+    proxies: list[dict[str, str]], attempt: int, strategy: str
+) -> dict[str, str] | None:
     if not proxies:
         return None
     if strategy == "random":
@@ -281,7 +300,7 @@ def _select_proxy(proxies: list[dict[str, str]], attempt: int, strategy: str) ->
 
 def _has_alternative_browser_fingerprint(
     *,
-    selected_proxy: Optional[dict[str, str]],
+    selected_proxy: dict[str, str] | None,
     proxies: list[dict[str, str]],
     selected_user_agent: str,
     user_agents: list[str],
@@ -290,7 +309,11 @@ def _has_alternative_browser_fingerprint(
     if attempt < 0:
         return False
     if len(user_agents) > 1:
-        current_ua_index = user_agents.index(selected_user_agent) if selected_user_agent in user_agents else -1
+        current_ua_index = (
+            user_agents.index(selected_user_agent)
+            if selected_user_agent in user_agents
+            else -1
+        )
         if current_ua_index < 0 or current_ua_index < len(user_agents) - 1:
             return True
     if len(proxies) > 1:
@@ -307,7 +330,9 @@ def _has_alternative_browser_fingerprint(
 
 def _browser_extra_headers() -> dict[str, str]:
     headers: dict[str, str] = {
-        "Accept-Language": os.getenv("SEO_AD_BOT_BROWSER_CRAWL_ACCEPT_LANGUAGE", "en-US,en;q=0.9"),
+        "Accept-Language": os.getenv(
+            "SEO_AD_BOT_BROWSER_CRAWL_ACCEPT_LANGUAGE", "en-US,en;q=0.9"
+        ),
         "DNT": "1",
         "Upgrade-Insecure-Requests": "1",
     }
@@ -346,7 +371,10 @@ def _extract_block_signals_from_text(message: str) -> list[str]:
         ("ddos-guard", r"ddos-guard|ddos guard"),
         ("bot-detected", r"bot (detected|detection)"),
         ("enable-js-cookies", r"enable (javascript|js) and cookies"),
-        ("human-verification", r"human verification|verify (you|that you) are (a )?human"),
+        (
+            "human-verification",
+            r"human verification|verify (you|that you) are (a )?human",
+        ),
         ("http-429", r"\b429\b|too many requests|rate limit"),
         ("http-403", r"\b403\b"),
     ]
@@ -360,7 +388,10 @@ def _classify_crawl_error(exc: Exception) -> str:
         return "PLAYWRIGHT_ANTI_BOT_BLOCKED"
     if "timed out" in message or "timeout" in message:
         return "PLAYWRIGHT_TIMEOUT"
-    if "name or service not known" in message or "temporary failure in name resolution" in message:
+    if (
+        "name or service not known" in message
+        or "temporary failure in name resolution" in message
+    ):
         return "PLAYWRIGHT_NETWORK_ERROR"
     if "connection refused" in message or "connection reset" in message:
         return "PLAYWRIGHT_NETWORK_ERROR"
@@ -387,20 +418,26 @@ def crawl_page_with_diagnostics(
     url: str,
     fallback_title: str,
     fallback_description: str,
-    runtime_options: Optional[dict[str, Any]] = None,
-) -> tuple[Optional[PageSnapshot], dict[str, Any]]:
+    runtime_options: dict[str, Any] | None = None,
+) -> tuple[PageSnapshot | None, dict[str, Any]]:
     timeout_ms = _resolve_runtime_timeout_ms(runtime_options)
     retry_count = _resolve_runtime_retry_count(runtime_options)
     user_agents = _resolve_runtime_user_agents(runtime_options)
     js_enabled = _resolve_runtime_js_enabled(runtime_options)
     backoff_ms = _resolve_runtime_backoff_ms(runtime_options)
     jitter_ms = _resolve_runtime_jitter_ms(runtime_options)
-    anti_bot_escalation_threshold = _resolve_runtime_antibot_escalation_threshold(runtime_options)
+    anti_bot_escalation_threshold = _resolve_runtime_antibot_escalation_threshold(
+        runtime_options
+    )
     extra_headers = _resolve_runtime_headers(runtime_options)
     proxies = _resolve_runtime_proxies(runtime_options)
     proxy_rotation_strategy = _resolve_runtime_proxy_rotation(runtime_options)
     runtime_overrides = _runtime_overrides_summary(runtime_options)
-    configured_proxy_servers = [str(item.get("server") or "") for item in proxies if str(item.get("server") or "").strip()]
+    configured_proxy_servers = [
+        str(item.get("server") or "")
+        for item in proxies
+        if str(item.get("server") or "").strip()
+    ]
     attempts: list[dict[str, Any]] = []
     detected_block_signals: list[str] = []
     try:
@@ -409,8 +446,12 @@ def crawl_page_with_diagnostics(
                 browser = None
                 context = None
                 page = None
-                selected_user_agent = random.choice(user_agents) if user_agents else _browser_user_agent()
-                selected_proxy = _select_proxy(proxies, attempt, proxy_rotation_strategy)
+                selected_user_agent = (
+                    random.choice(user_agents) if user_agents else _browser_user_agent()
+                )
+                selected_proxy = _select_proxy(
+                    proxies, attempt, proxy_rotation_strategy
+                )
                 attempt_started = time.perf_counter()
                 try:
                     launch_kwargs: dict[str, Any] = {"headless": True}
@@ -427,17 +468,29 @@ def crawl_page_with_diagnostics(
                     page = context.new_page()
                     page.set_default_navigation_timeout(timeout_ms)
                     page.set_default_timeout(timeout_ms)
-                    response = page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+                    response = page.goto(
+                        url, wait_until="domcontentloaded", timeout=timeout_ms
+                    )
                     if jitter_ms > 0:
-                        wait_ms = min(2500, max(50, int((timeout_ms // 6) + random.uniform(0, jitter_ms))))
+                        wait_ms = min(
+                            2500,
+                            max(
+                                50,
+                                int((timeout_ms // 6) + random.uniform(0, jitter_ms)),
+                            ),
+                        )
                         page.wait_for_timeout(wait_ms)
                     else:
                         page.wait_for_timeout(min(1500, max(300, timeout_ms // 5)))
                     if js_enabled:
                         try:
-                            page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 5000))
-                        except Exception:
-                            pass
+                            page.wait_for_load_state(
+                                "networkidle", timeout=min(timeout_ms, 5000)
+                            )
+                        except PlaywrightError:
+                            logging.getLogger(__name__).debug(
+                                "Network idle wait failed"
+                            )
                     payload = page.evaluate(
                         """
                             () => {
@@ -503,21 +556,32 @@ def crawl_page_with_diagnostics(
                     )
                     page_html = page.content()
                     screenshot_bytes = page.screenshot(full_page=True)
-                    response_status = int(response.status) if response is not None else 0
-                    block_signals = [str(item) for item in payload.get("blockSignals", []) if str(item).strip()]
+                    response_status = (
+                        int(response.status) if response is not None else 0
+                    )
+                    block_signals = [
+                        str(item)
+                        for item in payload.get("blockSignals", [])
+                        if str(item).strip()
+                    ]
                     if response_status in {401, 403, 429, 503}:
                         block_signals.append(f"http-{response_status}")
                     if block_signals:
-                        raise RuntimeError(f"anti-bot block detected: {', '.join(sorted(set(block_signals)))}")
+                        raise RuntimeError(
+                            f"anti-bot block detected: {', '.join(sorted(set(block_signals)))}"
+                        )
                     host = urlparse(url).netloc.lower()
-                    internal_links = len([href for href in payload["hrefs"] if host in href.lower()])
+                    internal_links = len(
+                        [href for href in payload["hrefs"] if host in href.lower()]
+                    )
                     external_links = max(0, len(payload["hrefs"]) - internal_links)
                     word_count = int(payload["wordCount"])
                     images = int(payload["images"])
                     performance_budget = PagePerformanceBudget(
                         lcp_ms=1600 + min(1400, (word_count // 3) + images * 16),
                         cls=round(min(0.25, 0.02 + images * 0.003), 3),
-                        inp_ms=110 + min(260, len(payload["headings"]) * 8 + internal_links * 2),
+                        inp_ms=110
+                        + min(260, len(payload["headings"]) * 8 + internal_links * 2),
                     )
                     snapshot = PageSnapshot(
                         url=url,
@@ -537,13 +601,17 @@ def crawl_page_with_diagnostics(
                         {
                             "attempt": attempt + 1,
                             "status": "connected",
-                            "elapsedMs": int((time.perf_counter() - attempt_started) * 1000),
+                            "elapsedMs": int(
+                                (time.perf_counter() - attempt_started) * 1000
+                            ),
                             "waitedMs": 0,
                             "userAgent": selected_user_agent,
                             "proxy": _sanitized_proxy(selected_proxy),
                         }
                     )
-                    anti_bot_block_count, anti_bot_consecutive_count = _anti_bot_attempt_stats(attempts)
+                    anti_bot_block_count, anti_bot_consecutive_count = (
+                        _anti_bot_attempt_stats(attempts)
+                    )
                     return snapshot, {
                         "attempts": attempts,
                         "attemptCount": len(attempts),
@@ -562,17 +630,21 @@ def crawl_page_with_diagnostics(
                         "antiBotBlocked": anti_bot_block_count > 0,
                         "antiBotBlockCount": anti_bot_block_count,
                         "antiBotConsecutiveCount": anti_bot_consecutive_count,
-                        "antiBotEscalated": anti_bot_consecutive_count >= anti_bot_escalation_threshold,
-                        "manualInterventionRequired": anti_bot_consecutive_count >= anti_bot_escalation_threshold,
+                        "antiBotEscalated": anti_bot_consecutive_count
+                        >= anti_bot_escalation_threshold,
+                        "manualInterventionRequired": anti_bot_consecutive_count
+                        >= anti_bot_escalation_threshold,
                         "remediationHint": "none",
                         "blockSignals": detected_block_signals,
                         "_htmlContent": page_html,
-                        "_screenshotB64": base64.b64encode(screenshot_bytes).decode("ascii"),
+                        "_screenshotB64": base64.b64encode(screenshot_bytes).decode(
+                            "ascii"
+                        ),
                         "failureCode": None,
                         "fallbackReason": None,
                         "runtimeOverrides": runtime_overrides,
                     }
-                except Exception as exc:
+                except (PlaywrightError, ValueError, RuntimeError, OSError) as exc:
                     failure_code = _classify_crawl_error(exc)
                     block_signals = _extract_block_signals_from_text(str(exc))
                     for signal in block_signals:
@@ -592,18 +664,28 @@ def crawl_page_with_diagnostics(
                                 user_agents=user_agents,
                                 attempt=attempt,
                             ),
-                            "elapsedMs": int((time.perf_counter() - attempt_started) * 1000),
+                            "elapsedMs": int(
+                                (time.perf_counter() - attempt_started) * 1000
+                            ),
                             "userAgent": selected_user_agent,
                             "proxy": _sanitized_proxy(selected_proxy),
                         }
                     )
-                    if failure_code == "PLAYWRIGHT_ANTI_BOT_BLOCKED" and not attempts[-1]["rotationAvailable"]:
+                    if (
+                        failure_code == "PLAYWRIGHT_ANTI_BOT_BLOCKED"
+                        and not attempts[-1]["rotationAvailable"]
+                    ):
                         break
                     if attempt >= retry_count:
                         break
                     sleep_seconds = min(
                         2.0,
-                        ((backoff_ms / 1000.0) * (2 ** attempt)) + (random.uniform(0, jitter_ms) / 1000.0 if jitter_ms > 0 else 0.0),
+                        ((backoff_ms / 1000.0) * (2**attempt))
+                        + (
+                            random.uniform(0, jitter_ms) / 1000.0
+                            if jitter_ms > 0
+                            else 0.0
+                        ),
                     )
                     attempts[-1]["waitedMs"] = int(sleep_seconds * 1000)
                     time.sleep(sleep_seconds)
@@ -611,20 +693,22 @@ def crawl_page_with_diagnostics(
                     try:
                         if page is not None:
                             page.close()
-                    except Exception:
-                        pass
+                    except (PlaywrightError, OSError, RuntimeError):
+                        logging.getLogger(__name__).debug("Browser cleanup failed")
                     try:
                         if context is not None:
                             context.close()
-                    except Exception:
-                        pass
+                    except (PlaywrightError, OSError, RuntimeError):
+                        logging.getLogger(__name__).debug("Browser cleanup failed")
                     try:
                         if browser is not None:
                             browser.close()
-                    except Exception:
-                        pass
+                    except (PlaywrightError, OSError, RuntimeError):
+                        logging.getLogger(__name__).debug("Browser cleanup failed")
         last = attempts[-1] if attempts else {}
-        anti_bot_block_count, anti_bot_consecutive_count = _anti_bot_attempt_stats(attempts)
+        anti_bot_block_count, anti_bot_consecutive_count = _anti_bot_attempt_stats(
+            attempts
+        )
         anti_bot_escalated = anti_bot_consecutive_count >= anti_bot_escalation_threshold
         manual_intervention_required = anti_bot_escalated
         return None, {
@@ -632,7 +716,10 @@ def crawl_page_with_diagnostics(
             "attemptCount": len(attempts),
             "configuredRetryCount": retry_count,
             "timeoutMs": timeout_ms,
-            "userAgent": str((attempts[-1] if attempts else {}).get("userAgent") or (user_agents[0] if user_agents else _browser_user_agent())),
+            "userAgent": str(
+                (attempts[-1] if attempts else {}).get("userAgent")
+                or (user_agents[0] if user_agents else _browser_user_agent())
+            ),
             "configuredUserAgents": user_agents,
             "configuredProxyCount": len(configured_proxy_servers),
             "configuredProxies": configured_proxy_servers,
@@ -642,7 +729,8 @@ def crawl_page_with_diagnostics(
             "jitterMs": jitter_ms,
             "jsEnabled": js_enabled,
             "responseStatus": 0,
-            "antiBotBlocked": str(last.get("failureCode")) == "PLAYWRIGHT_ANTI_BOT_BLOCKED",
+            "antiBotBlocked": str(last.get("failureCode"))
+            == "PLAYWRIGHT_ANTI_BOT_BLOCKED",
             "antiBotBlockCount": anti_bot_block_count,
             "antiBotConsecutiveCount": anti_bot_consecutive_count,
             "antiBotEscalated": anti_bot_escalated,
@@ -654,15 +742,22 @@ def crawl_page_with_diagnostics(
             ),
             "blockSignals": detected_block_signals,
             "failureCode": str(last.get("failureCode") or "PLAYWRIGHT_REQUEST_FAILED"),
-            "fallbackReason": str(last.get("fallbackReason") or "crawl returned no snapshot"),
+            "fallbackReason": str(
+                last.get("fallbackReason") or "crawl returned no snapshot"
+            ),
             "runtimeOverrides": runtime_overrides,
         }
-    except Exception as exc:
+    except (PlaywrightError, ValueError, RuntimeError, OSError) as exc:
         failure_code = _classify_crawl_error(exc)
-        anti_bot_block_count, anti_bot_consecutive_count = _anti_bot_attempt_stats(attempts)
+        anti_bot_block_count, anti_bot_consecutive_count = _anti_bot_attempt_stats(
+            attempts
+        )
         anti_bot_escalated = (
             anti_bot_consecutive_count >= _browser_anti_bot_escalation_threshold()
-            or (failure_code == "PLAYWRIGHT_ANTI_BOT_BLOCKED" and anti_bot_block_count + 1 >= _browser_anti_bot_escalation_threshold())
+            or (
+                failure_code == "PLAYWRIGHT_ANTI_BOT_BLOCKED"
+                and anti_bot_block_count + 1 >= _browser_anti_bot_escalation_threshold()
+            )
         )
         manual_intervention_required = anti_bot_escalated
         return None, {
@@ -670,7 +765,10 @@ def crawl_page_with_diagnostics(
             "attemptCount": len(attempts),
             "configuredRetryCount": retry_count,
             "timeoutMs": timeout_ms,
-            "userAgent": str((attempts[-1] if attempts else {}).get("userAgent") or (user_agents[0] if user_agents else _browser_user_agent())),
+            "userAgent": str(
+                (attempts[-1] if attempts else {}).get("userAgent")
+                or (user_agents[0] if user_agents else _browser_user_agent())
+            ),
             "configuredUserAgents": user_agents,
             "configuredProxyCount": len(configured_proxy_servers),
             "configuredProxies": configured_proxy_servers,
@@ -681,8 +779,10 @@ def crawl_page_with_diagnostics(
             "jsEnabled": js_enabled,
             "responseStatus": 0,
             "antiBotBlocked": failure_code == "PLAYWRIGHT_ANTI_BOT_BLOCKED",
-            "antiBotBlockCount": anti_bot_block_count + (1 if failure_code == "PLAYWRIGHT_ANTI_BOT_BLOCKED" else 0),
-            "antiBotConsecutiveCount": anti_bot_consecutive_count + (1 if failure_code == "PLAYWRIGHT_ANTI_BOT_BLOCKED" else 0),
+            "antiBotBlockCount": anti_bot_block_count
+            + (1 if failure_code == "PLAYWRIGHT_ANTI_BOT_BLOCKED" else 0),
+            "antiBotConsecutiveCount": anti_bot_consecutive_count
+            + (1 if failure_code == "PLAYWRIGHT_ANTI_BOT_BLOCKED" else 0),
             "antiBotEscalated": anti_bot_escalated,
             "manualInterventionRequired": manual_intervention_required,
             "remediationHint": (
@@ -690,13 +790,16 @@ def crawl_page_with_diagnostics(
                 if manual_intervention_required
                 else "retry after short backoff"
             ),
-            "blockSignals": detected_block_signals or _extract_block_signals_from_text(str(exc)),
+            "blockSignals": detected_block_signals
+            or _extract_block_signals_from_text(str(exc)),
             "failureCode": failure_code,
             "fallbackReason": str(exc),
             "runtimeOverrides": runtime_overrides,
         }
 
 
-def crawl_page(url: str, fallback_title: str, fallback_description: str) -> Optional[PageSnapshot]:
+def crawl_page(
+    url: str, fallback_title: str, fallback_description: str
+) -> PageSnapshot | None:
     snapshot, _ = crawl_page_with_diagnostics(url, fallback_title, fallback_description)
     return snapshot

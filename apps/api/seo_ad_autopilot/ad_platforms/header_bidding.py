@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from .base import AdFormat, AdPlatform, AdPlatformType, AdRecommendation, AdSlot
 
@@ -25,15 +25,22 @@ class PrebidHeaderBiddingPlatform(AdPlatform):
     """
 
     # RPM 基准 (2026 Prebid publisher survey, Tier-1 traffic)
-    RPM_RANGES = {
-        "tier1":  {"min": 8.0,  "max": 25.0,  "avg": 15.0},   # US/UK/AU/CA
-        "tier2":  {"min": 3.0,  "max": 10.0,  "avg": 6.0},    # EU/JP/KR
-        "tier3":  {"min": 0.5,  "max": 3.0,   "avg": 1.5},    # rest of world
+    RPM_RANGES: ClassVar[dict[str, dict[str, float]]] = {
+        "tier1": {"min": 8.0, "max": 25.0, "avg": 15.0},  # US/UK/AU/CA
+        "tier2": {"min": 3.0, "max": 10.0, "avg": 6.0},  # EU/JP/KR
+        "tier3": {"min": 0.5, "max": 3.0, "avg": 1.5},  # rest of world
     }
 
-    SUPPORTED_SSPS = [
-        "AppNexus (Xandr)", "PubMatic", "OpenX", "Magnite (Rubicon)",
-        "Index Exchange", "Sovrn", "TripleLift", "Criteo", "33Across",
+    SUPPORTED_SSPS: ClassVar[list[str]] = [
+        "AppNexus (Xandr)",
+        "PubMatic",
+        "OpenX",
+        "Magnite (Rubicon)",
+        "Index Exchange",
+        "Sovrn",
+        "TripleLift",
+        "Criteo",
+        "33Across",
         "SmartAdServer",
     ]
 
@@ -85,10 +92,10 @@ class PrebidHeaderBiddingPlatform(AdPlatform):
 
     def is_suitable_for_site(self, site_profile: dict[str, Any]) -> AdRecommendation:
         """Evaluate site suitability for Prebid header bidding."""
-        monthly_pv   = site_profile.get("monthly_pageviews", 0)
-        traffic_tier = site_profile.get("traffic_tier", "tier3")   # tier1/2/3
+        monthly_pv = site_profile.get("monthly_pageviews", 0)
+        traffic_tier = site_profile.get("traffic_tier", "tier3")  # tier1/2/3
         existing_ads = site_profile.get("current_ad_platform", "")
-        https        = site_profile.get("https", True)
+        https = site_profile.get("https", True)
         content_type = site_profile.get("content_type", "blog")
 
         # Base confidence
@@ -101,7 +108,9 @@ class PrebidHeaderBiddingPlatform(AdPlatform):
             reasons.append(f"High traffic ({monthly_pv:,} pv/mo) — strong bid density")
         elif monthly_pv >= self.MIN_MONTHLY_PV:
             confidence += 0.12
-            reasons.append(f"Adequate traffic ({monthly_pv:,} pv/mo) for header bidding")
+            reasons.append(
+                f"Adequate traffic ({monthly_pv:,} pv/mo) for header bidding"
+            )
         else:
             confidence -= 0.15
             reasons.append(
@@ -118,7 +127,9 @@ class PrebidHeaderBiddingPlatform(AdPlatform):
             reasons.append("Tier-2 traffic — moderate CPM, good for HB")
         else:
             confidence += 0.02
-            reasons.append("Tier-3 traffic — lower CPM, consider lower-overhead solutions first")
+            reasons.append(
+                "Tier-3 traffic — lower CPM, consider lower-overhead solutions first"
+            )
 
         # HTTPS requirement
         if not https:
@@ -130,13 +141,17 @@ class PrebidHeaderBiddingPlatform(AdPlatform):
         # Already on AdSense/GAM — HB adds significant lift
         if "adsense" in existing_ads.lower():
             confidence += 0.08
-            reasons.append("Currently on AdSense — HB adds competition and typically lifts RPM 30–80%")
+            reasons.append(
+                "Currently on AdSense — HB adds competition and typically lifts RPM 30–80%"
+            )
 
         # Content type suitability
         content_good = ["blog", "news", "reviews", "guides", "tutorials"]
         if content_type.lower() in content_good:
             confidence += 0.05
-            reasons.append(f"Content type '{content_type}' is well-monetized through display HB")
+            reasons.append(
+                f"Content type '{content_type}' is well-monetized through display HB"
+            )
 
         # RPM estimate
         rpm_data = self.RPM_RANGES.get(traffic_tier, self.RPM_RANGES["tier3"])
@@ -149,12 +164,12 @@ class PrebidHeaderBiddingPlatform(AdPlatform):
             requirements=self.get_requirements(),
             estimated_rpm=rpm_data["avg"],
             metadata={
-                "rpm_range":      f"${rpm_data['min']:.1f}–${rpm_data['max']:.1f}",
+                "rpm_range": f"${rpm_data['min']:.1f}–${rpm_data['max']:.1f}",
                 "supported_ssps": self.SUPPORTED_SSPS,
                 "lift_vs_single": "+30–80% RPM vs single ad network",
-                "setup_effort":   "medium (2–4 hours with SEO-AD AutoPilot config generator)",
-                "open_source":    True,
-                "prebid_docs":    "https://docs.prebid.org",
+                "setup_effort": "medium (2–4 hours with SEO-AD AutoPilot config generator)",
+                "open_source": True,
+                "prebid_docs": "https://docs.prebid.org",
             },
         )
 
@@ -163,14 +178,14 @@ class PrebidHeaderBiddingPlatform(AdPlatform):
         sizes_map = {
             "above_fold": [[728, 90], [970, 90]],
             "in_content": [[300, 250], [300, 600]],
-            "sidebar":    [[300, 250], [160, 600]],
-            "mobile":     [[320, 50], [320, 100]],
-            "footer":     [[728, 90], [300, 250]],
+            "sidebar": [[300, 250], [160, 600]],
+            "mobile": [[320, 50], [320, 100]],
+            "footer": [[728, 90], [300, 250]],
         }
         sizes = sizes_map.get(slot.position, [[300, 250]])
 
         return f"""// Prebid.js Ad Unit — {slot.selector} ({slot.position})
-var adUnit_{slot.selector.replace('#','').replace('.','').replace('-','_')} = {{
+var adUnit_{slot.selector.replace("#", "").replace(".", "").replace("-", "_")} = {{
   code: '{slot.selector}',
   mediaTypes: {{
     banner: {{
@@ -199,7 +214,7 @@ var adUnit_{slot.selector.replace('#','').replace('.','').replace('-','_')} = {{
 
 // Add to Prebid
 pbjs.que.push(function() {{
-  pbjs.addAdUnits(adUnit_{slot.selector.replace('#','').replace('.','').replace('-','_')});
+  pbjs.addAdUnits(adUnit_{slot.selector.replace("#", "").replace(".", "").replace("-", "_")});
 }});
 
 // GAM slot definition
@@ -216,26 +231,24 @@ googletag.cmd.push(function() {{
     def estimate_revenue_impact(
         self,
         current_rpm: float,
-        monthly_pv:  int,
+        monthly_pv: int,
     ) -> dict[str, Any]:
         """估算切换到 Header Bidding 后的收益提升."""
         min_lift = 0.30
         max_lift = 0.80
-        mid_lift = 0.50
 
-        new_rpm_low  = round(current_rpm * (1 + min_lift), 2)
+        new_rpm_low = round(current_rpm * (1 + min_lift), 2)
         new_rpm_high = round(current_rpm * (1 + max_lift), 2)
-        new_rpm_mid  = round(current_rpm * (1 + mid_lift), 2)
 
-        rev_current  = round(current_rpm * monthly_pv / 1000, 2)
-        rev_new_low  = round(new_rpm_low  * monthly_pv / 1000, 2)
+        rev_current = round(current_rpm * monthly_pv / 1000, 2)
+        rev_new_low = round(new_rpm_low * monthly_pv / 1000, 2)
         rev_new_high = round(new_rpm_high * monthly_pv / 1000, 2)
 
         return {
-            "current_rpm":       current_rpm,
+            "current_rpm": current_rpm,
             "current_monthly_rev": f"${rev_current:,.2f}",
-            "projected_rpm":     f"${new_rpm_low:.2f}–${new_rpm_high:.2f}",
+            "projected_rpm": f"${new_rpm_low:.2f}–${new_rpm_high:.2f}",
             "projected_monthly": f"${rev_new_low:,.2f}–${rev_new_high:,.2f}",
-            "monthly_uplift":    f"+${rev_new_low - rev_current:,.2f}–${rev_new_high - rev_current:,.2f}",
-            "source":            "Prebid.org 2025 Publisher Impact Study",
+            "monthly_uplift": f"+${rev_new_low - rev_current:,.2f}–${rev_new_high - rev_current:,.2f}",
+            "source": "Prebid.org 2025 Publisher Impact Study",
         }

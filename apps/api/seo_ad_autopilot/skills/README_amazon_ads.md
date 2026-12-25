@@ -50,26 +50,43 @@ from apps.api.seo_ad_autopilot.skills import AmazonAdsReportSkill, SkillInput
 skill = AmazonAdsReportSkill()
 
 # 方式1: 自动从 reference 查找元数据
-result = skill.execute(SkillInput(params={
-    "profileId": 1234567890,
-    "reportTypeId": "spCampaigns",
-    "startDate": "2026-04-27",
-    "endDate": "2026-05-03",
-}))
+result = skill.execute(
+    SkillInput(
+        params={
+            "profileId": 1234567890,
+            "reportTypeId": "spCampaigns",
+            "startDate": "2026-04-27",
+            "endDate": "2026-05-03",
+        }
+    )
+)
 
 # 方式2: 显式指定所有参数
-result = skill.execute(SkillInput(params={
-    "profileId": 1234567890,
-    "region": "NA",
-    "reportTypeId": "spSearchTerm",
-    "adProduct": "SPONSORED_PRODUCTS",
-    "groupBy": ["searchTerm"],
-    "columns": ["searchTerm", "keyword", "matchType", "impressions", "clicks", "cost"],
-    "startDate": "2026-04-01",
-    "endDate": "2026-04-30",
-    "timeUnit": "SUMMARY",
-    "filters": [{"field": "keywordType", "values": ["BROAD", "PHRASE", "EXACT"]}],
-}))
+result = skill.execute(
+    SkillInput(
+        params={
+            "profileId": 1234567890,
+            "region": "NA",
+            "reportTypeId": "spSearchTerm",
+            "adProduct": "SPONSORED_PRODUCTS",
+            "groupBy": ["searchTerm"],
+            "columns": [
+                "searchTerm",
+                "keyword",
+                "matchType",
+                "impressions",
+                "clicks",
+                "cost",
+            ],
+            "startDate": "2026-04-01",
+            "endDate": "2026-04-30",
+            "timeUnit": "SUMMARY",
+            "filters": [
+                {"field": "keywordType", "values": ["BROAD", "PHRASE", "EXACT"]}
+            ],
+        }
+    )
+)
 ```
 
 ### 3. 查看可用报告类型

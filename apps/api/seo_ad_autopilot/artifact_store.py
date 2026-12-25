@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Protocol
+from typing import Protocol
 from urllib.parse import quote, urljoin
 from urllib.request import Request, urlopen
 
@@ -35,12 +35,16 @@ class ArtifactStore:
     def write_bytes(self, relative_path: str, content: bytes) -> ArtifactReference:
         path = self.resolve(relative_path)
         path.write_bytes(content)
-        return ArtifactReference(artifact_ref=f"artifact://{relative_path}", path=str(path))
+        return ArtifactReference(
+            artifact_ref=f"artifact://{relative_path}", path=str(path)
+        )
 
     def write_text(self, relative_path: str, content: str) -> ArtifactReference:
         path = self.resolve(relative_path)
         path.write_text(content, encoding="utf-8")
-        return ArtifactReference(artifact_ref=f"artifact://{relative_path}", path=str(path))
+        return ArtifactReference(
+            artifact_ref=f"artifact://{relative_path}", path=str(path)
+        )
 
     def read_bytes(self, relative_path: str) -> bytes:
         return self.resolve(relative_path).read_bytes()
@@ -56,10 +60,14 @@ class HttpArtifactStore:
         self.timeout_seconds = max(0.2, timeout_ms / 1000)
 
     def _target_url(self, relative_path: str) -> str:
-        safe_path = "/".join(quote(part, safe="._-") for part in relative_path.split("/") if part)
+        safe_path = "/".join(
+            quote(part, safe="._-") for part in relative_path.split("/") if part
+        )
         return urljoin(self.base_url, safe_path)
 
-    def _write(self, relative_path: str, payload: bytes, content_type: str) -> ArtifactReference:
+    def _write(
+        self, relative_path: str, payload: bytes, content_type: str
+    ) -> ArtifactReference:
         target_url = self._target_url(relative_path)
         headers = {"Content-Type": content_type}
         if self.token:
@@ -67,13 +75,17 @@ class HttpArtifactStore:
         request = Request(url=target_url, data=payload, method="PUT", headers=headers)
         with urlopen(request, timeout=self.timeout_seconds):
             pass
-        return ArtifactReference(artifact_ref=f"artifact+http://{relative_path}", path=target_url)
+        return ArtifactReference(
+            artifact_ref=f"artifact+http://{relative_path}", path=target_url
+        )
 
     def write_bytes(self, relative_path: str, content: bytes) -> ArtifactReference:
         return self._write(relative_path, content, "application/octet-stream")
 
     def write_text(self, relative_path: str, content: str) -> ArtifactReference:
-        return self._write(relative_path, content.encode("utf-8"), "application/json; charset=utf-8")
+        return self._write(
+            relative_path, content.encode("utf-8"), "application/json; charset=utf-8"
+        )
 
     def read_bytes(self, relative_path: str) -> bytes:
         target_url = self._target_url(relative_path)

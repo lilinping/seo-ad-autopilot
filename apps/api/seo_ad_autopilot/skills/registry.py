@@ -5,76 +5,68 @@ Inspired by OpenClaw's skill system.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from .base import Skill, SkillCategory, SkillRiskLevel
 
 
 class SkillRegistry:
     """Registry for managing skills."""
-    
+
     def __init__(self):
         self._skills: dict[str, Skill] = {}
-    
+
     def register(self, skill: Skill) -> None:
         """Register a skill."""
         self._skills[skill.skill_id] = skill
-    
+
     def unregister(self, skill_id: str) -> None:
         """Unregister a skill."""
         if skill_id in self._skills:
             del self._skills[skill_id]
-    
-    def get(self, skill_id: str) -> Optional[Skill]:
+
+    def get(self, skill_id: str) -> Skill | None:
         """Get a skill by ID."""
         return self._skills.get(skill_id)
-    
-    def get_by_name(self, name: str) -> Optional[Skill]:
+
+    def get_by_name(self, name: str) -> Skill | None:
         """Get a skill by name."""
         for skill in self._skills.values():
             if skill.name == name:
                 return skill
         return None
-    
+
     def get_all(self) -> list[Skill]:
         """Get all registered skills."""
         return list(self._skills.values())
-    
+
     def get_by_category(self, category: SkillCategory) -> list[Skill]:
         """Get skills by category."""
-        return [
-            s for s in self._skills.values()
-            if s.category == category
-        ]
-    
+        return [s for s in self._skills.values() if s.category == category]
+
     def get_by_risk_level(self, risk_level: SkillRiskLevel) -> list[Skill]:
         """Get skills by risk level."""
-        return [
-            s for s in self._skills.values()
-            if s.risk_level == risk_level
-        ]
-    
+        return [s for s in self._skills.values() if s.risk_level == risk_level]
+
     def get_safe_skills(self) -> list[Skill]:
         """Get skills that don't require approval."""
-        return [
-            s for s in self._skills.values()
-            if not s.requires_approval
-        ]
-    
+        return [s for s in self._skills.values() if not s.requires_approval]
+
     def search(self, query: str) -> list[Skill]:
         """Search skills by name or description."""
         query_lower = query.lower()
         return [
-            s for s in self._skills.values()
+            s
+            for s in self._skills.values()
             if query_lower in s.name.lower() or query_lower in s.description.lower()
         ]
-    
+
     def get_skill_info(self, skill_id: str) -> dict[str, Any]:
         """Get detailed skill information."""
         skill = self.get(skill_id)
         if not skill:
             return {}
-        
+
         return {
             "skill_id": skill.skill_id,
             "name": skill.name,
@@ -86,7 +78,7 @@ class SkillRegistry:
             "input_schema": skill.get_input_schema(),
             "output_schema": skill.get_output_schema(),
         }
-    
+
     def list_skills_summary(self) -> list[dict[str, Any]]:
         """List all skills with summary info."""
         return [
@@ -102,25 +94,25 @@ class SkillRegistry:
 
 def create_default_registry() -> SkillRegistry:
     """Create a registry with all default skills."""
-    from .crawl import SiteCrawlerSkill
-    from .analyze import StyleExtractorSkill, SiteAnalyzerSkill
-    from .generate import ContentGeneratorSkill, SchemaBuilderSkill
-    from .deploy import GitHubPRCreatorSkill, CMSPublisherSkill
-    from .monitor import MetricsCollectorSkill, AlertManagerSkill
     from .amazon_ads_report import AmazonAdsReportSkill
+    from .analyze import SiteAnalyzerSkill, StyleExtractorSkill
+    from .crawl import SiteCrawlerSkill
+    from .deploy import CMSPublisherSkill, GitHubPRCreatorSkill
     from .ecommerce_analysis import EcommerceAnalysisSkill
+    from .generate import ContentGeneratorSkill, SchemaBuilderSkill
     from .keyword_research import KeywordResearchSkill
+    from .monitor import AlertManagerSkill, MetricsCollectorSkill
     from .real_data import (
-        DataForKeywordResearchSkill,
-        AhrefsSiteExplorerSkill,
         AhrefsKeywordExplorerSkill,
-        AmazonAdsReporterSkill,
+        AhrefsSiteExplorerSkill,
         AmazonAdsNodeReporterSkill,
+        AmazonAdsReporterSkill,
+        DataForKeywordResearchSkill,
     )
-    from .web_scraper import WebScraperSkill, YouTubeTranscriptSkill, RSSFeedSkill
-    
+    from .web_scraper import RSSFeedSkill, WebScraperSkill, YouTubeTranscriptSkill
+
     registry = SkillRegistry()
-    
+
     registry.register(SiteCrawlerSkill())
     registry.register(StyleExtractorSkill())
     registry.register(SiteAnalyzerSkill())
@@ -141,5 +133,5 @@ def create_default_registry() -> SkillRegistry:
     registry.register(WebScraperSkill())
     registry.register(YouTubeTranscriptSkill())
     registry.register(RSSFeedSkill())
-    
+
     return registry

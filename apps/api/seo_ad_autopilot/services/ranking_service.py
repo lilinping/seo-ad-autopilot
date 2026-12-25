@@ -1,7 +1,10 @@
 """Ranking service facade around rank tracking skills."""
+
 from __future__ import annotations
 
 from typing import Any
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from ..skills import RankSnapshotSkill, SERPFeatureTrackerSkill, SkillInput
 from ._helpers import service_result
@@ -19,14 +22,21 @@ class RankingService:
         context = kwargs.pop("context", {}) or {}
         is_snapshot = action not in {"features", "serp_features"}
         skill = SERPFeatureTrackerSkill() if not is_snapshot else RankSnapshotSkill()
-        output = skill.execute(SkillInput(url=kwargs.get("url", ""), params=kwargs, context=context))
+        output = skill.execute(
+            SkillInput(url=kwargs.get("url", ""), params=kwargs, context=context)
+        )
         result = dict(output.result)
         if output.success and is_snapshot:
             message = result.get("summary", "")
-            result["summary"] = {"tracked_keywords": len(kwargs.get("keywords", [])), "message": message}
+            result["summary"] = {
+                "tracked_keywords": len(kwargs.get("keywords", [])),
+                "message": message,
+            }
             # DB-003: persist per-keyword rank snapshots (best-effort, non-fatal).
             self._persist_snapshot(kwargs, result)
-        return service_result("ranking", output.success, result, output.error, output.execution_time_ms)
+        return service_result(
+            "ranking", output.success, result, output.error, output.execution_time_ms
+        )
 
     def _persist_snapshot(self, kwargs: dict[str, Any], result: dict[str, Any]) -> None:
         url = kwargs.get("url", "")
@@ -44,7 +54,7 @@ class RankingService:
                 device=kwargs.get("device", "desktop"),
                 tenant_id=kwargs.get("tenant_id"),
             )
-        except Exception:
+        except (SQLAlchemyError, OSError, RuntimeError, TypeError, ValueError):
             # Persistence is auxiliary; never break the ranking flow.
             pass
 
@@ -62,5 +72,5 @@ class RankingService:
             return self._db.list_ranking_snapshots(
                 url=url, keyword=keyword, tenant_id=tenant_id, limit=limit
             )
-        except Exception:
+        except (SQLAlchemyError, OSError, RuntimeError, TypeError, ValueError):
             return []

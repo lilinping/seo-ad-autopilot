@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 SEO-AD AutoPilot CLI - Command line interface for site analysis and system diagnostics.
 
@@ -7,21 +6,21 @@ Inspired by OpenClaw's onboard CLI experience.
 """
 
 import argparse
-import json
-import os
-import sys
 import subprocess
+import sys
 from pathlib import Path
-from typing import Optional
 
 VERSION = "1.1.0-beta"
 
+
 def cmd_analyze(args):
     """Analyze a website."""
-    from apps.api.seo_ad_autopilot.search_engines.base import SearchEngineRegistry
-    from apps.api.seo_ad_autopilot.ad_platforms.auto_discovery import analyze_site_for_ads
-    from apps.api.seo_ad_autopilot.agents.geo import GEOAgent
+    from apps.api.seo_ad_autopilot.ad_platforms.auto_discovery import (
+        analyze_site_for_ads,
+    )
     from apps.api.seo_ad_autopilot.agents.base import SiteContext
+    from apps.api.seo_ad_autopilot.agents.geo import GEOAgent
+    from apps.api.seo_ad_autopilot.search_engines.base import SearchEngineRegistry
 
     url = args.url
     print()
@@ -50,16 +49,16 @@ def cmd_analyze(args):
     print(f"   Ad Readiness Grade: {ad_result['ad_readiness']['grade']}")
     print(f"   Score: {ad_result['ad_readiness']['score']:.1f}/100")
 
-    if ad_result['ad_recommendations']:
+    if ad_result["ad_recommendations"]:
         print(f"   Top Platform: {ad_result['ad_recommendations'][0]['platform']}")
 
     # Search Engines
     print()
     print("🔎 Search engine coverage:")
     registry = SearchEngineRegistry()
-    from apps.api.seo_ad_autopilot.search_engines.google import GoogleSearchEngine
     from apps.api.seo_ad_autopilot.search_engines.bing import BingSearchEngine
     from apps.api.seo_ad_autopilot.search_engines.chatgpt import ChatGPTGEOEngine
+    from apps.api.seo_ad_autopilot.search_engines.google import GoogleSearchEngine
     from apps.api.seo_ad_autopilot.search_engines.perplexity import PerplexityGEOEngine
 
     registry.register(GoogleSearchEngine())
@@ -141,8 +140,22 @@ def cmd_config(args):
 
         print()
         print("Search Engines Support Status:")
-        print("  Google: " + ("✅ Configured" if config.get("GOOGLE_API_KEY") else "⚠️  Not configured (needs GOOGLE_API_KEY + GOOGLE_CX)"))
-        print("  Bing: " + ("✅ Configured" if config.get("BING_API_KEY") else "⚠️  Not configured (needs BING_API_KEY)"))
+        print(
+            "  Google: "
+            + (
+                "✅ Configured"
+                if config.get("GOOGLE_API_KEY")
+                else "⚠️  Not configured (needs GOOGLE_API_KEY + GOOGLE_CX)"
+            )
+        )
+        print(
+            "  Bing: "
+            + (
+                "✅ Configured"
+                if config.get("BING_API_KEY")
+                else "⚠️  Not configured (needs BING_API_KEY)"
+            )
+        )
         print("  ChatGPT: Built-in")
         print("  Perplexity: Built-in")
         print("  Claude: Built-in")
@@ -161,13 +174,17 @@ def cmd_config(args):
         print("  MetricsCollector, AlertManager")
     elif args.set_key:
         if args.set_value is None:
-            print(f"❌ Error: Please specify a value using --value for the key '{args.set_key}'")
+            print(
+                f"❌ Error: Please specify a value using --value for the key '{args.set_key}'"
+            )
             return
         config[args.set_key] = args.set_value
         write_env_file(config)
         print(f"✅ Successfully set configuration: {args.set_key} = {args.set_value}")
     else:
-        print("Use --show to display configuration, or --set <key> --value <val> to update a parameter.")
+        print(
+            "Use --show to display configuration, or --set <key> --value <val> to update a parameter."
+        )
     print()
 
 
@@ -177,13 +194,21 @@ def cmd_serve(args):
     print()
     print(f"🚀 Starting SEO-AD AutoPilot API on port {port}...")
     print()
-    subprocess.run([
-        sys.executable, "-m", "uvicorn",
-        "apps.api.seo_ad_autopilot.app:create_app",
-        "--factory", "--reload",
-        "--host", "127.0.0.1",
-        "--port", str(port),
-    ])
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "apps.api.seo_ad_autopilot.app:create_app",
+            "--factory",
+            "--reload",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+        ],
+        check=True,
+    )
 
 
 def cmd_web(args):
@@ -196,7 +221,7 @@ def cmd_web(args):
     if not web_dir.exists():
         print("❌ Error: Web Console folder (apps/web) not found in current directory.")
         return
-    subprocess.run(["pnpm", "--dir", "apps/web", "dev"])
+    subprocess.run(["pnpm", "--dir", "apps/web", "dev"], check=True)
 
 
 def cmd_doctor(args):
@@ -215,14 +240,26 @@ def cmd_doctor(args):
         all_pass = False
 
     # 2. Check Virtual Environment
-    is_venv = (sys.prefix != sys.base_prefix) or "venv" in sys.prefix or ".venv" in sys.prefix
+    is_venv = (
+        (sys.prefix != sys.base_prefix) or "venv" in sys.prefix or ".venv" in sys.prefix
+    )
     if is_venv:
         print(f"  [PASS] Virtual Environment active: {sys.prefix}")
     else:
-        print("  [WARN] Not running inside a Python virtual environment! (Highly recommended)")
+        print(
+            "  [WARN] Not running inside a Python virtual environment! (Highly recommended)"
+        )
 
     # 3. Check critical Python packages
-    critical_pkgs = ["fastapi", "uvicorn", "pydantic", "sqlalchemy", "alembic", "aiosqlite", "openai"]
+    critical_pkgs = [
+        "fastapi",
+        "uvicorn",
+        "pydantic",
+        "sqlalchemy",
+        "alembic",
+        "aiosqlite",
+        "openai",
+    ]
     missing_pkgs = []
     for pkg in critical_pkgs:
         try:
@@ -247,13 +284,19 @@ def cmd_doctor(args):
         pnpm_ver = subprocess.check_output(["pnpm", "--version"], text=True).strip()
         print(f"  [PASS] pnpm version: {pnpm_ver}")
     except (subprocess.CalledProcessError, FileNotFoundError):
-        print("  [WARN] pnpm is not installed or not in PATH (Web dependencies need pnpm)")
+        print(
+            "  [WARN] pnpm is not installed or not in PATH (Web dependencies need pnpm)"
+        )
 
     # 5. Check configuration files
     if Path(".env").exists():
         print("  [PASS] .env configuration file exists")
         env_cfg = load_env_file()
-        if "OPENAI_API_KEY" in env_cfg and "sk-" in env_cfg["OPENAI_API_KEY"] and "your" not in env_cfg["OPENAI_API_KEY"]:
+        if (
+            "OPENAI_API_KEY" in env_cfg
+            and "sk-" in env_cfg["OPENAI_API_KEY"]
+            and "your" not in env_cfg["OPENAI_API_KEY"]
+        ):
             print("  [PASS] OpenAI API Key configured")
         else:
             print("  [WARN] OpenAI API Key is missing or placeholder value inside .env")
@@ -266,13 +309,17 @@ def cmd_doctor(args):
     if db_file.exists():
         print(f"  [PASS] SQLite local database found: {db_file.absolute()}")
     else:
-        print("  [INFO] SQLite database does not exist yet (will be auto-created on startup)")
+        print(
+            "  [INFO] SQLite database does not exist yet (will be auto-created on startup)"
+        )
 
     print("-" * 50)
     if all_pass:
         print("🎉 Diagnostics complete: System health is GOOD!")
     else:
-        print("❌ Diagnostics complete: Issues found. Please run setup again or fix the errors above.")
+        print(
+            "❌ Diagnostics complete: Issues found. Please run setup again or fix the errors above."
+        )
     print()
 
 
@@ -284,10 +331,11 @@ def cmd_status(args):
 
     # Try checking API
     import socket
+
     api_running = False
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.settimeout(1.0)
-    result = sock.connect_ex(('127.0.0.1', 8000))
+    result = sock.connect_ex(("127.0.0.1", 8000))
     if result == 0:
         api_running = True
         print("  API Server (Port 8000):  🟢 RUNNING")
@@ -299,7 +347,7 @@ def cmd_status(args):
     web_running = False
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.settimeout(1.0)
-    result = sock.connect_ex(('127.0.0.1', 3000))
+    result = sock.connect_ex(("127.0.0.1", 3000))
     if result == 0:
         web_running = True
         print("  Web Console (Port 3000): 🟢 RUNNING")
@@ -312,10 +360,14 @@ def cmd_status(args):
         print("✨ Awesome! Both parts of SEO-AD AutoPilot are active and ready.")
     elif api_running or web_running:
         print()
-        print("⚠️  Partial components are running. Use './start-all.sh' (Unix) or 'start-all.bat' (Windows) to run all components together.")
+        print(
+            "⚠️  Partial components are running. Use './start-all.sh' (Unix) or 'start-all.bat' (Windows) to run all components together."
+        )
     else:
         print()
-        print("💡 Tip: Run './start-all.sh' (Unix) or 'start-all.bat' (Windows) to start the ecosystem.")
+        print(
+            "💡 Tip: Run './start-all.sh' (Unix) or 'start-all.bat' (Windows) to start the ecosystem."
+        )
     print()
 
 
@@ -338,7 +390,7 @@ Examples:
   seo-ad doctor                          # Troubleshoot / check diagnostics
   seo-ad status                          # Check if API or Web is running
   seo-ad version                         # Show version information
-        """
+        """,
     )
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
@@ -350,7 +402,9 @@ Examples:
 
     # Config command
     config_parser = subparsers.add_parser("config", help="View or update configuration")
-    config_parser.add_argument("--show", action="store_true", help="Show current config")
+    config_parser.add_argument(
+        "--show", action="store_true", help="Show current config"
+    )
     config_parser.add_argument("--set", dest="set_key", help="Config key to set")
     config_parser.add_argument("--value", dest="set_value", help="Value to set")
     config_parser.set_defaults(func=cmd_config)

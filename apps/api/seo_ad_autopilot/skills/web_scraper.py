@@ -9,13 +9,13 @@ from __future__ import annotations
 import json
 import re
 import time
-from typing import Any, Optional
-from urllib.parse import urlparse
-import urllib.request
 import urllib.error
+import urllib.request
+from http.client import HTTPException
+from typing import Any
+from urllib.parse import urlparse
 
 from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
-
 
 JINA_READER_URL = "https://r.jina.ai"
 _USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
@@ -141,14 +141,14 @@ class WebScraperSkill(Skill):
             elapsed_ms = int((time.time() - start_time) * 1000)
             return self._create_output(
                 success=False,
-                error=f"Connection failed: {str(e.reason)}",
+                error=f"Connection failed: {e.reason!s}",
                 execution_time_ms=elapsed_ms,
             )
-        except Exception as e:
+        except (OSError, HTTPException, ValueError, TypeError) as e:
             elapsed_ms = int((time.time() - start_time) * 1000)
             return self._create_output(
                 success=False,
-                error=f"Scraping failed: {str(e)}",
+                error=f"Scraping failed: {e!s}",
                 execution_time_ms=elapsed_ms,
             )
 
@@ -186,7 +186,11 @@ class YouTubeTranscriptSkill(Skill):
             "type": "object",
             "properties": {
                 "url": {"type": "string", "description": "YouTube video URL"},
-                "lang": {"type": "string", "default": "en", "description": "Subtitle language"},
+                "lang": {
+                    "type": "string",
+                    "default": "en",
+                    "description": "Subtitle language",
+                },
             },
             "required": ["url"],
         }
@@ -216,6 +220,7 @@ class YouTubeTranscriptSkill(Skill):
             proc = subprocess.run(
                 info_cmd,
                 capture_output=True,
+                check=False,
                 text=True,
                 timeout=60,
             )
@@ -234,16 +239,20 @@ class YouTubeTranscriptSkill(Skill):
                 "yt-dlp",
                 "--write-sub",
                 "--write-auto-sub",
-                "--sub-lang", params.get("lang", "en"),
+                "--sub-lang",
+                params.get("lang", "en"),
                 "--skip-download",
-                "--sub-format", "vtt",
-                "-o", "/tmp/yt_sub_%(id)s",
+                "--sub-format",
+                "vtt",
+                "-o",
+                "/tmp/yt_sub_%(id)s",
                 url,
             ]
 
-            sub_proc = subprocess.run(
+            subprocess.run(
                 subtitle_cmd,
                 capture_output=True,
+                check=False,
                 text=True,
                 timeout=60,
             )
@@ -256,7 +265,12 @@ class YouTubeTranscriptSkill(Skill):
                     raw = f.read()
                     lines = []
                     for line in raw.split("\n"):
-                        if line.strip() and not line.startswith("WEBVTT") and "-->" not in line and not line.strip().isdigit():
+                        if (
+                            line.strip()
+                            and not line.startswith("WEBVTT")
+                            and "-->" not in line
+                            and not line.strip().isdigit()
+                        ):
                             clean = re.sub(r"<[^>]+>", "", line).strip()
                             if clean and clean not in lines[-1:]:
                                 lines.append(clean)
@@ -304,7 +318,13 @@ class YouTubeTranscriptSkill(Skill):
                 error="yt-dlp timed out (60s)",
                 execution_time_ms=elapsed_ms,
             )
-        except Exception as e:
+        except (
+            OSError,
+            subprocess.SubprocessError,
+            ValueError,
+            TypeError,
+            AttributeError,
+        ) as e:
             elapsed_ms = int((time.time() - start_time) * 1000)
             return self._create_output(
                 success=False,
@@ -340,7 +360,11 @@ class RSSFeedSkill(Skill):
             "type": "object",
             "properties": {
                 "url": {"type": "string", "description": "RSS/Atom feed URL"},
-                "limit": {"type": "integer", "default": 20, "description": "Max entries to return"},
+                "limit": {
+                    "type": "integer",
+                    "default": 20,
+                    "description": "Max entries to return",
+                },
             },
             "required": ["url"],
         }
@@ -365,14 +389,16 @@ class RSSFeedSkill(Skill):
 
             entries = []
             for entry in feed.entries[:limit]:
-                entries.append({
-                    "title": entry.get("title", ""),
-                    "link": entry.get("link", ""),
-                    "published": entry.get("published", ""),
-                    "summary": entry.get("summary", "")[:500],
-                    "author": entry.get("author", ""),
-                    "tags": [t.get("term", "") for t in entry.get("tags", [])],
-                })
+                entries.append(
+                    {
+                        "title": entry.get("title", ""),
+                        "link": entry.get("link", ""),
+                        "published": entry.get("published", ""),
+                        "summary": entry.get("summary", "")[:500],
+                        "author": entry.get("author", ""),
+                        "tags": [t.get("term", "") for t in entry.get("tags", [])],
+                    }
+                )
 
             result = {
                 "url": url,
@@ -398,10 +424,10 @@ class RSSFeedSkill(Skill):
                 error="feedparser not installed. Run: pip install feedparser",
                 execution_time_ms=elapsed_ms,
             )
-        except Exception as e:
+        except (OSError, ValueError, TypeError, AttributeError, LookupError) as e:
             elapsed_ms = int((time.time() - start_time) * 1000)
             return self._create_output(
                 success=False,
-                error=f"RSS parsing failed: {str(e)}",
+                error=f"RSS parsing failed: {e!s}",
                 execution_time_ms=elapsed_ms,
             )

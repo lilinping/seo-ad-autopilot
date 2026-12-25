@@ -9,19 +9,21 @@ Endpoints:
 from __future__ import annotations
 
 import time
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
 
 # ── Request / Response models ────────────────────────────────────────────────
 
+
 class AnalyzeRequest(BaseModel):
     url: str
-    agent_filter: Optional[list[str]] = None   # e.g. ["sniffer", "query"]
+    agent_filter: list[str] | None = None  # e.g. ["sniffer", "query"]
     dry_run: bool = False
     locale: str = "en"
     timeout_sec: int = 120
@@ -34,11 +36,12 @@ class DebateRequest(BaseModel):
     proposal: dict[str, Any] = {}
     proposer_role: str = "strategist"
     url: str = ""
-    task_id: Optional[str] = None
-    tenant_id: Optional[str] = None
+    task_id: str | None = None
+    tenant_id: str | None = None
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
+
 
 @router.post("/analyze")
 async def analyze(request: AnalyzeRequest) -> dict[str, Any]:
@@ -78,12 +81,12 @@ def _resolve_role(name: str):
 def _build_debate_agents() -> list:
     """Instantiate the agents that participate in debates."""
     from ..agents import (
-        SnifferAgent,
+        AIOOptimizerAgent,
+        PolicyGuardAgent,
         QueryAgent,
+        SnifferAgent,
         StrategistAgent,
         UXReviewerAgent,
-        PolicyGuardAgent,
-        AIOOptimizerAgent,
     )
 
     return [
@@ -96,7 +99,7 @@ def _build_debate_agents() -> list:
     ]
 
 
-def _persist_debate_log(request: "DebateRequest", debate_round: Any) -> None:
+def _persist_debate_log(request: DebateRequest, debate_round: Any) -> None:
     """DB-007: persist the debate log for audit (best-effort, non-fatal)."""
     try:
         from ..db import Database
@@ -121,7 +124,7 @@ def _persist_debate_log(request: "DebateRequest", debate_round: Any) -> None:
             resolution=str(debate_round.resolution),
             tenant_id=request.tenant_id,
         )
-    except Exception:
+    except (SQLAlchemyError, OSError, RuntimeError, TypeError, ValueError):
         # Persistence is auxiliary; never break the debate flow.
         pass
 
@@ -133,7 +136,9 @@ async def debate(request: DebateRequest) -> dict[str, Any]:
 
     start = time.time()
     try:
-        engine = DebateEngine(agents=_build_debate_agents(), max_rounds=max(1, request.rounds))
+        engine = DebateEngine(
+            agents=_build_debate_agents(), max_rounds=max(1, request.rounds)
+        )
         context = SiteContext(url=request.url, raw_data=request.context)
         proposer_role = _resolve_role(request.proposer_role)
         proposal = request.proposal or {"topic": request.topic, **request.context}

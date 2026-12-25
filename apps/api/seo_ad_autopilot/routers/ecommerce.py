@@ -2,37 +2,40 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-from typing import Any, Optional
+from typing import Any
 
+from fastapi import APIRouter
+from pydantic import BaseModel
 
 router = APIRouter(prefix="/api/ecommerce", tags=["ecommerce"])
 
 
 class EcommerceAnalysisRequest(BaseModel):
-    url: Optional[str] = None
-    html: Optional[str] = None
-    product_data: Optional[dict[str, Any]] = None
+    url: str | None = None
+    html: str | None = None
+    product_data: dict[str, Any] | None = None
     scope: str = "full"
     platform: str = "auto"
-    competitors: Optional[list[str]] = None
+    competitors: list[str] | None = None
     target_market: str = "US"
 
 
 class EcommerceAnalysisResponse(BaseModel):
     success: bool
-    data: Optional[dict[str, Any]] = None
-    error: Optional[str] = None
+    data: dict[str, Any] | None = None
+    error: str | None = None
     execution_time_ms: int = 0
 
 
 @router.post("/analyze", response_model=EcommerceAnalysisResponse)
-async def analyze_ecommerce(request: EcommerceAnalysisRequest) -> EcommerceAnalysisResponse:
+async def analyze_ecommerce(
+    request: EcommerceAnalysisRequest,
+) -> EcommerceAnalysisResponse:
     """Run e-commerce analysis on a product page."""
-    from ..skills.ecommerce_analysis import EcommerceAnalysisSkill
-    from ..skills.base import SkillInput
     import time
+
+    from ..skills.base import SkillInput
+    from ..skills.ecommerce_analysis import EcommerceAnalysisSkill
 
     start_time = time.time()
 
@@ -69,7 +72,14 @@ async def analyze_ecommerce(request: EcommerceAnalysisRequest) -> EcommerceAnaly
                 execution_time_ms=elapsed_ms,
             )
 
-    except Exception as e:
+    except (
+        RuntimeError,
+        ValueError,
+        TypeError,
+        LookupError,
+        AttributeError,
+        OSError,
+    ) as e:
         elapsed_ms = int((time.time() - start_time) * 1000)
         return EcommerceAnalysisResponse(
             success=False,
@@ -83,11 +93,31 @@ async def list_platforms() -> dict[str, Any]:
     """List supported e-commerce platforms."""
     return {
         "platforms": [
-            {"id": "amazon", "name": "Amazon", "features": ["SP/SB/SD Ads", "A+ Content", "Brand Registry"]},
-            {"id": "shopify", "name": "Shopify", "features": ["App Store", "Themes", "Payments"]},
-            {"id": "woocommerce", "name": "WooCommerce", "features": ["Plugins", "Customizable", "Self-hosted"]},
-            {"id": "magento", "name": "Magento", "features": ["Enterprise", "B2B", "Multi-store"]},
-            {"id": "custom", "name": "Custom Platform", "features": ["Universal analysis"]},
+            {
+                "id": "amazon",
+                "name": "Amazon",
+                "features": ["SP/SB/SD Ads", "A+ Content", "Brand Registry"],
+            },
+            {
+                "id": "shopify",
+                "name": "Shopify",
+                "features": ["App Store", "Themes", "Payments"],
+            },
+            {
+                "id": "woocommerce",
+                "name": "WooCommerce",
+                "features": ["Plugins", "Customizable", "Self-hosted"],
+            },
+            {
+                "id": "magento",
+                "name": "Magento",
+                "features": ["Enterprise", "B2B", "Multi-store"],
+            },
+            {
+                "id": "custom",
+                "name": "Custom Platform",
+                "features": ["Universal analysis"],
+            },
         ]
     }
 
@@ -97,10 +127,30 @@ async def list_scopes() -> dict[str, Any]:
     """List analysis scopes."""
     return {
         "scopes": [
-            {"id": "full", "name": "Full Analysis", "description": "Complete listing + conversion + competitor analysis"},
-            {"id": "listing", "name": "Listing Analysis", "description": "Product title, bullets, images, A+ content"},
-            {"id": "pricing", "name": "Pricing Analysis", "description": "Price positioning and competitive pricing"},
-            {"id": "conversion", "name": "Conversion Analysis", "description": "CTA, trust, urgency, social proof"},
-            {"id": "competitors", "name": "Competitor Analysis", "description": "Competitive positioning and gaps"},
+            {
+                "id": "full",
+                "name": "Full Analysis",
+                "description": "Complete listing + conversion + competitor analysis",
+            },
+            {
+                "id": "listing",
+                "name": "Listing Analysis",
+                "description": "Product title, bullets, images, A+ content",
+            },
+            {
+                "id": "pricing",
+                "name": "Pricing Analysis",
+                "description": "Price positioning and competitive pricing",
+            },
+            {
+                "id": "conversion",
+                "name": "Conversion Analysis",
+                "description": "CTA, trust, urgency, social proof",
+            },
+            {
+                "id": "competitors",
+                "name": "Competitor Analysis",
+                "description": "Competitive positioning and gaps",
+            },
         ]
     }

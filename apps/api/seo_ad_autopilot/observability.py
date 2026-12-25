@@ -1,25 +1,29 @@
 from __future__ import annotations
 
+import logging
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Iterator, Optional
+from typing import Any
 
 from .config import Settings, get_settings
 
 try:  # pragma: no cover - optional dependency
     import sentry_sdk
-except Exception:  # pragma: no cover - optional dependency
+except ImportError:  # pragma: no cover - optional dependency
     sentry_sdk = None
 
 try:  # pragma: no cover - optional dependency
     from opentelemetry import trace as otel_trace
-except Exception:  # pragma: no cover - optional dependency
+except ImportError:  # pragma: no cover - optional dependency
     otel_trace = None
 
 try:  # pragma: no cover - optional dependency
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-except Exception:  # pragma: no cover - optional dependency
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,
+    )
+except ImportError:  # pragma: no cover - optional dependency
     TracerProvider = None
     BatchSpanProcessor = None
     SimpleSpanProcessor = None
@@ -27,7 +31,7 @@ except Exception:  # pragma: no cover - optional dependency
 
 try:  # pragma: no cover - optional dependency
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-except Exception:  # pragma: no cover - optional dependency
+except ImportError:  # pragma: no cover - optional dependency
     OTLPSpanExporter = None
 
 _tracer = None
@@ -47,7 +51,7 @@ def _parse_otlp_headers(raw_headers: str) -> dict[str, str]:
     return headers
 
 
-def initialize_observability(settings: Optional[Settings] = None) -> None:
+def initialize_observability(settings: Settings | None = None) -> None:
     global _tracer, _tracing_backend
     settings = settings or get_settings()
     _tracing_backend = "disabled"
@@ -69,7 +73,9 @@ def initialize_observability(settings: Optional[Settings] = None) -> None:
         or InMemorySpanExporter is None
     ):
         if settings.enable_otlp and settings.observability_strict:
-            raise RuntimeError("OTLP tracing is enabled but OpenTelemetry SDK dependencies are unavailable")
+            raise RuntimeError(
+                "OTLP tracing is enabled but OpenTelemetry SDK dependencies are unavailable"
+            )
         _tracer = None
         return
 
@@ -78,7 +84,9 @@ def initialize_observability(settings: Optional[Settings] = None) -> None:
     if endpoint:
         if OTLPSpanExporter is None or BatchSpanProcessor is None:
             if settings.observability_strict:
-                raise RuntimeError("OTLP endpoint is configured but OTLP exporter dependencies are unavailable")
+                raise RuntimeError(
+                    "OTLP endpoint is configured but OTLP exporter dependencies are unavailable"
+                )
             provider.add_span_processor(SimpleSpanProcessor(InMemorySpanExporter()))
             _tracing_backend = "in-memory"
         else:
@@ -101,7 +109,7 @@ def get_tracing_backend() -> str:
 
 
 @contextmanager
-def trace_span(name: str, attributes: Optional[dict[str, Any]] = None) -> Iterator[None]:
+def trace_span(name: str, attributes: dict[str, Any] | None = None) -> Iterator[None]:
     if _tracer is None:
         yield
         return
@@ -109,49 +117,56 @@ def trace_span(name: str, attributes: Optional[dict[str, Any]] = None) -> Iterat
         for key, value in (attributes or {}).items():
             try:
                 span.set_attribute(str(key), value)
-            except Exception:
-                continue
+            except (ValueError, TypeError, RuntimeError):
+                logging.getLogger(__name__).debug("Span attribute rejected")
         yield
 
 
-def set_span_attributes(attributes: Optional[dict[str, Any]] = None) -> None:
+def set_span_attributes(attributes: dict[str, Any] | None = None) -> None:
     if otel_trace is None:
         return
     try:
         span = otel_trace.get_current_span()
-    except Exception:
+    except (ValueError, TypeError, RuntimeError):
         return
     if span is None:
         return
     for key, value in (attributes or {}).items():
         try:
             span.set_attribute(str(key), value)
-        except Exception:
-            continue
+        except (ValueError, TypeError, RuntimeError):
+            logging.getLogger(__name__).debug("Span attribute rejected")
 
 
-def add_span_event(name: str, attributes: Optional[dict[str, Any]] = None) -> None:
+def add_span_event(name: str, attributes: dict[str, Any] | None = None) -> None:
     if otel_trace is None:
         return
     try:
         span = otel_trace.get_current_span()
-    except Exception:
+    except (ValueError, TypeError, RuntimeError):
         return
     if span is None:
         return
     try:
         span.add_event(name, attributes or {})
-    except Exception:
+    except (ValueError, TypeError, RuntimeError):
         return
 
 
-def capture_exception(exc: Exception, *, tags: Optional[dict[str, Any]] = None) -> None:
-    add_span_event("exception", {"error.type": exc.__class__.__name__, "error.message": str(exc), **{str(k): str(v) for k, v in (tags or {}).items()}})
+def capture_exception(exc: Exception, *, tags: dict[str, Any] | None = None) -> None:
+    add_span_event(
+        "exception",
+        {
+            "error.type": exc.__class__.__name__,
+            "error.message": str(exc),
+            **{str(k): str(v) for k, v in (tags or {}).items()},
+        },
+    )
     if sentry_sdk is not None and get_settings().sentry_dsn:
         try:
             with sentry_sdk.push_scope() as scope:
                 for key, value in (tags or {}).items():
                     scope.set_tag(str(key), str(value))
                 sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except (RuntimeError, ValueError, TypeError, OSError):
+            logging.getLogger(__name__).debug("Error reporter unavailable")

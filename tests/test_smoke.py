@@ -7,43 +7,52 @@ Run: pytest tests/ -v --tb=short
 from __future__ import annotations
 
 import ast
-import os
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 # Ensure project is importable
 PROJECT_ROOT = Path(__file__).parent.parent
-API_ROOT     = PROJECT_ROOT / "apps" / "api"
+API_ROOT = PROJECT_ROOT / "apps" / "api"
 sys.path.insert(0, str(API_ROOT))
 
 
 # ── GAP-001: agents/__init__.py exports ──────────────────────────────────────
 
+
 class TestAgentsExports:
-    REQUIRED = [
-        "Agent", "AgentRole", "AgentOutput", "DebateRound",
-        "CoordinatorAgent", "PolicyGuardAgent",
-        "SnifferAgent", "QueryAgent", "StrategistAgent", "UXReviewerAgent",
-        "AIOOptimizerAgent", "GEOAgent", "RankTrackerAgent", "CompetitorAnalystAgent",
-    ]
+    REQUIRED = (
+        "Agent",
+        "AgentRole",
+        "AgentOutput",
+        "DebateRound",
+        "CoordinatorAgent",
+        "PolicyGuardAgent",
+        "SnifferAgent",
+        "QueryAgent",
+        "StrategistAgent",
+        "UXReviewerAgent",
+        "AIOOptimizerAgent",
+        "GEOAgent",
+        "RankTrackerAgent",
+        "CompetitorAnalystAgent",
+    )
 
     def test_agents_init_syntax(self):
         path = API_ROOT / "seo_ad_autopilot" / "agents" / "__init__.py"
-        src  = path.read_text()
-        ast.parse(src)   # raises SyntaxError if broken
+        src = path.read_text()
+        ast.parse(src)  # raises SyntaxError if broken
 
     def test_agents_init_has_all_exports(self):
         path = API_ROOT / "seo_ad_autopilot" / "agents" / "__init__.py"
-        src  = path.read_text()
+        src = path.read_text()
         for name in self.REQUIRED:
             assert name in src, f"{name} not in agents/__init__.py"
 
     def test_agents_all_list_complete(self):
         path = API_ROOT / "seo_ad_autopilot" / "agents" / "__init__.py"
-        src  = path.read_text()
+        src = path.read_text()
         # __all__ must contain every required symbol
         in_all = [n for n in self.REQUIRED if f'"{n}"' in src or f"'{n}'" in src]
         assert set(in_all) == set(self.REQUIRED), (
@@ -53,15 +62,23 @@ class TestAgentsExports:
 
 # ── GAP-002: skills/__init__.py exports ──────────────────────────────────────
 
+
 class TestSkillsExports:
-    NEW_SKILLS = [
-        "LLMTxtGeneratorSkill", "EEATEnhancerSkill", "AIOCitationTrackerSkill",
-        "RankSnapshotSkill", "SERPFeatureTrackerSkill",
-        "CompetitorKeywordGapSkill", "ContentGapAnalysisSkill",
+    NEW_SKILLS = (
+        "LLMTxtGeneratorSkill",
+        "EEATEnhancerSkill",
+        "AIOCitationTrackerSkill",
+        "RankSnapshotSkill",
+        "SERPFeatureTrackerSkill",
+        "CompetitorKeywordGapSkill",
+        "ContentGapAnalysisSkill",
         "ContentDecayDetectorSkill",
-        "CrUXCollectorSkill", "RUMSnippetInjectorSkill",
-        "HeaderBiddingConfigGeneratorSkill", "FloorPriceOptimizerSkill", "AdRefreshStrategySkill",
-    ]
+        "CrUXCollectorSkill",
+        "RUMSnippetInjectorSkill",
+        "HeaderBiddingConfigGeneratorSkill",
+        "FloorPriceOptimizerSkill",
+        "AdRefreshStrategySkill",
+    )
 
     def test_skills_init_syntax(self):
         path = API_ROOT / "seo_ad_autopilot" / "skills" / "__init__.py"
@@ -75,12 +92,21 @@ class TestSkillsExports:
 
 # ── GAP-003: routers/ all present ────────────────────────────────────────────
 
+
 class TestRouters:
-    REQUIRED_ROUTERS = [
-        "__init__", "health", "agents", "analysis",
-        "content", "ad_platforms", "rank_tracking",
-        "competitor", "search_engines", "keywords", "ecommerce",
-    ]
+    REQUIRED_ROUTERS = (
+        "__init__",
+        "health",
+        "agents",
+        "analysis",
+        "content",
+        "ad_platforms",
+        "rank_tracking",
+        "competitor",
+        "search_engines",
+        "keywords",
+        "ecommerce",
+    )
 
     @pytest.mark.parametrize("router_name", REQUIRED_ROUTERS)
     def test_router_file_exists(self, router_name):
@@ -98,7 +124,14 @@ class TestRouters:
 
     def test_routers_init_imports_new_routers(self):
         src = (API_ROOT / "seo_ad_autopilot" / "routers" / "__init__.py").read_text()
-        for name in ["health", "agents", "analysis", "content", "ad_platforms", "rank_tracking"]:
+        for name in [
+            "health",
+            "agents",
+            "analysis",
+            "content",
+            "ad_platforms",
+            "rank_tracking",
+        ]:
             assert name in src, f"router '{name}' not imported in routers/__init__.py"
 
     def test_create_app_registers_domain_routers(self):
@@ -125,6 +158,7 @@ class TestRouters:
 
 # ── GAP-007: extracted service modules are usable ────────────────────────────
 
+
 class TestExtractedServices:
     @pytest.mark.asyncio
     async def test_service_run_methods_return_actionable_results(self):
@@ -140,12 +174,42 @@ class TestExtractedServices:
 
         cases = [
             (CrawlService(), {"url": "https://example.com"}, "crawl"),
-            (ContentService(), {"topic": "SEO checklist", "content_type": "faq"}, "content"),
-            (AdService(), {"url": "https://example.com", "site_data": {"monthly_visits": 12000}}, "ad"),
-            (CompetitorService(), {"url": "https://example.com", "competitors": ["https://competitor.example"]}, "competitor"),
-            (RankingService(), {"url": "https://example.com", "keywords": ["seo tool"]}, "ranking"),
-            (ReportService(), {"url": "https://example.com", "analysis_data": {"recommendations": []}}, "report"),
-            (NotificationService(), {"title": "Smoke", "message": "Service check"}, "notification"),
+            (
+                ContentService(),
+                {"topic": "SEO checklist", "content_type": "faq"},
+                "content",
+            ),
+            (
+                AdService(),
+                {"url": "https://example.com", "site_data": {"monthly_visits": 12000}},
+                "ad",
+            ),
+            (
+                CompetitorService(),
+                {
+                    "url": "https://example.com",
+                    "competitors": ["https://competitor.example"],
+                },
+                "competitor",
+            ),
+            (
+                RankingService(),
+                {"url": "https://example.com", "keywords": ["seo tool"]},
+                "ranking",
+            ),
+            (
+                ReportService(),
+                {
+                    "url": "https://example.com",
+                    "analysis_data": {"recommendations": []},
+                },
+                "report",
+            ),
+            (
+                NotificationService(),
+                {"title": "Smoke", "message": "Service check"},
+                "notification",
+            ),
         ]
 
         for service, kwargs, expected_type in cases:
@@ -155,8 +219,8 @@ class TestExtractedServices:
             assert "task_id" in result
 
 
-
 # ── GAP-004: auto_discovery platform registration ────────────────────────────
+
 
 class TestAutoDiscovery:
     def test_autodiscovery_mentions_amazon_ads(self):
@@ -173,6 +237,7 @@ class TestAutoDiscovery:
 
 
 # ── GAP-009: coordinator.py async features ───────────────────────────────────
+
 
 class TestCoordinator:
     def test_coordinator_syntax(self):
@@ -202,6 +267,7 @@ class TestCoordinator:
 
 # ── GAP-005: skills/generate.py async + LLM ──────────────────────────────────
 
+
 class TestGenerateSkill:
     def test_generate_syntax(self):
         path = API_ROOT / "seo_ad_autopilot" / "skills" / "generate.py"
@@ -224,7 +290,11 @@ class TestGenerateSkill:
 
     def test_generate_has_template_fallback(self):
         src = (API_ROOT / "seo_ad_autopilot" / "skills" / "generate.py").read_text()
-        assert "_template_faq" in src and "_template_article" in src and "_template_howto" in src
+        assert (
+            "_template_faq" in src
+            and "_template_article" in src
+            and "_template_howto" in src
+        )
 
     @pytest.mark.asyncio
     async def test_content_generator_faq_template_fallback(self, sample_skill_input):
@@ -233,15 +303,19 @@ class TestGenerateSkill:
         if not src_path.exists():
             pytest.skip("generate.py not found")
         try:
-            from seo_ad_autopilot.skills.generate import ContentGeneratorSkill
             from seo_ad_autopilot.skills.base import SkillInput
+            from seo_ad_autopilot.skills.generate import ContentGeneratorSkill
         except ImportError:
             pytest.skip("Cannot import skill classes (dependencies not installed)")
 
         skill = ContentGeneratorSkill()
-        inp   = SkillInput(
+        inp = SkillInput(
             url="",
-            params={"content_type": "faq", "topic": "SEO best practices", "word_count": 300},
+            params={
+                "content_type": "faq",
+                "topic": "SEO best practices",
+                "word_count": 300,
+            },
         )
         output = await skill.execute(inp)
         assert output is not None
@@ -251,6 +325,7 @@ class TestGenerateSkill:
 
 
 # ── GAP-012: middleware presence ─────────────────────────────────────────────
+
 
 class TestMiddleware:
     def test_request_logger_exists(self):
@@ -262,19 +337,26 @@ class TestMiddleware:
         ast.parse(path.read_text())
 
     def test_request_logger_has_middleware_class(self):
-        src = (API_ROOT / "seo_ad_autopilot" / "middleware" / "request_logger.py").read_text()
+        src = (
+            API_ROOT / "seo_ad_autopilot" / "middleware" / "request_logger.py"
+        ).read_text()
         assert "RequestLoggerMiddleware" in src
 
     def test_request_logger_has_request_id_contextvar(self):
-        src = (API_ROOT / "seo_ad_autopilot" / "middleware" / "request_logger.py").read_text()
+        src = (
+            API_ROOT / "seo_ad_autopilot" / "middleware" / "request_logger.py"
+        ).read_text()
         assert "ContextVar" in src and "request_id" in src
 
     def test_structured_logging_function(self):
-        src = (API_ROOT / "seo_ad_autopilot" / "middleware" / "request_logger.py").read_text()
+        src = (
+            API_ROOT / "seo_ad_autopilot" / "middleware" / "request_logger.py"
+        ).read_text()
         assert "configure_structured_logging" in src
 
 
 # ── GAP-014: WebSocket progress ──────────────────────────────────────────────
+
 
 class TestWebSocketProgress:
     def test_websocket_progress_exists(self):
@@ -300,12 +382,19 @@ class TestWebSocketProgress:
 
 # ── SE-001: search_engines/__init__.py ───────────────────────────────────────
 
+
 class TestSearchEnginesInit:
-    REQUIRED = [
-        "GoogleSearchEngine", "BingSearchEngine", "BaiduSearchEngine",
-        "ChatGPTSearchEngine", "ClaudeSearchEngine", "PerplexitySearchEngine",
-        "ChineseAISearchEngine", "ENGINE_REGISTRY", "get_engine",
-    ]
+    REQUIRED = (
+        "GoogleSearchEngine",
+        "BingSearchEngine",
+        "BaiduSearchEngine",
+        "ChatGPTSearchEngine",
+        "ClaudeSearchEngine",
+        "PerplexitySearchEngine",
+        "ChineseAISearchEngine",
+        "ENGINE_REGISTRY",
+        "get_engine",
+    )
 
     def test_search_engines_init_syntax(self):
         path = API_ROOT / "seo_ad_autopilot" / "search_engines" / "__init__.py"
@@ -313,11 +402,14 @@ class TestSearchEnginesInit:
 
     @pytest.mark.parametrize("symbol", REQUIRED)
     def test_search_engines_init_has_symbol(self, symbol):
-        src = (API_ROOT / "seo_ad_autopilot" / "search_engines" / "__init__.py").read_text()
+        src = (
+            API_ROOT / "seo_ad_autopilot" / "search_engines" / "__init__.py"
+        ).read_text()
         assert symbol in src, f"{symbol} not found in search_engines/__init__.py"
 
 
 # ── GAP-006: real_data_v2.py ─────────────────────────────────────────────────
+
 
 class TestRealDataV2:
     def test_real_data_v2_syntax(self):

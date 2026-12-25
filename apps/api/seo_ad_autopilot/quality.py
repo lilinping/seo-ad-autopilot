@@ -3,22 +3,20 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from io import BytesIO
-from pathlib import Path
+from http.client import HTTPException
 from typing import Literal
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from .artifact_store import get_artifact_store
 from .config import get_settings
-from .observability import add_span_event, capture_exception, set_span_attributes, trace_span
 from .models import (
     PromptRegistry,
     PromptVersion,
-    SkillRegressionCase,
-    SkillRegressionReport,
     RegressionSample,
     RegressionSampleSet,
+    SkillRegressionCase,
+    SkillRegressionReport,
     VisualRegressionCase,
     VisualRegressionReport,
     VisualRegressionRun,
@@ -26,11 +24,19 @@ from .models import (
     new_id,
     utcnow,
 )
+from .observability import (
+    add_span_event,
+    capture_exception,
+    set_span_attributes,
+    trace_span,
+)
 from .seed import DEMO_SITES
 from .skill_registry import get_skill_registry
 
 
-def _first_payload_value(payload: dict[str, object], keys: tuple[str, ...]) -> str | None:
+def _first_payload_value(
+    payload: dict[str, object], keys: tuple[str, ...]
+) -> str | None:
     for key in keys:
         value = payload.get(key)
         if isinstance(value, str):
@@ -40,7 +46,9 @@ def _first_payload_value(payload: dict[str, object], keys: tuple[str, ...]) -> s
     return None
 
 
-def _extract_visual_farm_screenshot_urls(payload: dict[str, object]) -> tuple[str | None, str | None]:
+def _extract_visual_farm_screenshot_urls(
+    payload: dict[str, object],
+) -> tuple[str | None, str | None]:
     baseline_url = _first_payload_value(
         payload,
         (
@@ -64,7 +72,11 @@ def _extract_visual_farm_screenshot_urls(payload: dict[str, object]) -> tuple[st
 
     screenshots = payload.get("screenshotUrls")
     if isinstance(screenshots, list):
-        normalized = [item.strip() for item in screenshots if isinstance(item, str) and item.strip()]
+        normalized = [
+            item.strip()
+            for item in screenshots
+            if isinstance(item, str) and item.strip()
+        ]
         if len(normalized) >= 2:
             return normalized[0], normalized[1]
     return baseline_url, preview_url
@@ -83,7 +95,9 @@ def _download_visual_farm_screenshot(url: str) -> bytes | None:
     if token:
         headers[auth_header or "Authorization"] = f"Bearer {token}"
     request = Request(target, headers=headers)
-    with urlopen(request, timeout=max(1, int(settings.visual_farm_timeout_ms / 1000))) as response:  # nosec - configured provider urls
+    with urlopen(
+        request, timeout=max(1, int(settings.visual_farm_timeout_ms / 1000))
+    ) as response:  # nosec - configured provider urls
         payload = response.read()
     return payload or None
 
@@ -91,8 +105,14 @@ def _download_visual_farm_screenshot(url: str) -> bytes | None:
 def _resolve_visual_farm_credentials() -> tuple[str, str, str]:
     settings = get_settings()
     raw_sources = [
-        ("config:credentialsJson", str(settings.visual_farm_credentials_json or "").strip()),
-        ("config:serviceAccountJson", str(settings.visual_farm_service_account_json or "").strip()),
+        (
+            "config:credentialsJson",
+            str(settings.visual_farm_credentials_json or "").strip(),
+        ),
+        (
+            "config:serviceAccountJson",
+            str(settings.visual_farm_service_account_json or "").strip(),
+        ),
         ("config", str(settings.visual_farm_access_token or "").strip()),
     ]
     source_label = "none"
@@ -108,12 +128,17 @@ def _resolve_visual_farm_credentials() -> tuple[str, str, str]:
         return raw_value, "Authorization", source_label
     try:
         parsed = json.loads(raw_value)
-    except Exception:
+    except json.JSONDecodeError:
         return raw_value, "Authorization", source_label
     auth_header = "Authorization"
     candidates: list[object] = []
     if isinstance(parsed, dict):
-        auth_header = str(parsed.get("authHeader") or parsed.get("headerName") or auth_header).strip() or "Authorization"
+        auth_header = (
+            str(
+                parsed.get("authHeader") or parsed.get("headerName") or auth_header
+            ).strip()
+            or "Authorization"
+        )
         candidates.extend(
             [
                 parsed.get("accessToken"),
@@ -154,7 +179,9 @@ def build_prompt_registry() -> PromptRegistry:
                 summary="Extracts the site's business, trust signals, template shape, and visible CTA structure.",
                 checksum="sha256:1f7e4f5c7d2d",
                 used_by=["Coordinator", "RegressionReport"],
-                notes=["Stable prompt for turning a URL into a structured site profile."],
+                notes=[
+                    "Stable prompt for turning a URL into a structured site profile."
+                ],
                 last_reviewed_at=reviewed_at,
             ),
             PromptVersion(
@@ -256,7 +283,9 @@ def build_regression_sample_set() -> RegressionSampleSet:
     )
 
 
-def build_visual_regression_report(sample_set: RegressionSampleSet | None = None) -> VisualRegressionReport:
+def build_visual_regression_report(
+    sample_set: RegressionSampleSet | None = None,
+) -> VisualRegressionReport:
     sample_set = sample_set or build_regression_sample_set()
     cases: list[VisualRegressionCase] = []
     pass_count = 0
@@ -275,8 +304,14 @@ def build_visual_regression_report(sample_set: RegressionSampleSet | None = None
             actual_diff = 0.8
             max_diff = 1.5
             layout_shift_risk = "low"
-        cta_preserved = sample.expected_seo_preview and sample.expected_ad_allowed or sample.sample_id == "trust-clinic"
-        passed = actual_diff <= max_diff and cta_preserved and layout_shift_risk != "high"
+        cta_preserved = (
+            sample.expected_seo_preview
+            and sample.expected_ad_allowed
+            or sample.sample_id == "trust-clinic"
+        )
+        passed = (
+            actual_diff <= max_diff and cta_preserved and layout_shift_risk != "high"
+        )
         diff_total += actual_diff
         if passed:
             pass_count += 1
@@ -306,7 +341,8 @@ def build_visual_regression_report(sample_set: RegressionSampleSet | None = None
         )
     average_diff = round(diff_total / max(sample_set.sample_count, 1), 2)
     return VisualRegressionReport(
-        report_id="visual-regress-" + sample_set.generated_at.isoformat().replace(":", "").replace("-", ""),
+        report_id="visual-regress-"
+        + sample_set.generated_at.isoformat().replace(":", "").replace("-", ""),
         sample_count=sample_set.sample_count,
         pass_count=pass_count,
         fail_count=fail_count,
@@ -326,7 +362,9 @@ def _materialize_visual_regression_case(
     strict_mode: bool,
 ) -> VisualRegressionCase:
     case_notes = list(case.notes)
-    digest = hashlib.sha256(f"{case.sample_id}:{case.actual_diff_percent}:{case.passed}".encode("utf-8")).hexdigest()[:16]
+    digest = hashlib.sha256(
+        f"{case.sample_id}:{case.actual_diff_percent}:{case.passed}".encode()
+    ).hexdigest()[:16]
     artifact_prefix = f"visual-regressions/{case.sample_id}-{digest}"
     baseline_ref = f"{artifact_prefix}.baseline.png"
     preview_ref = f"{artifact_prefix}.preview.png"
@@ -346,7 +384,9 @@ def _materialize_visual_regression_case(
     threshold_delta = 16
     threshold_exceeded_pixels = 0
     threshold_exceeded_ratio = 0.0
-    provider_status: Literal["connected", "failed", "not_configured", "fallback"] = "fallback"
+    provider_status: Literal["connected", "failed", "not_configured", "fallback"] = (
+        "fallback"
+    )
     provider_failure_code: str | None = None
     visual_farm_provider: str | None = None
     visual_farm_run_id: str | None = None
@@ -364,46 +404,106 @@ def _materialize_visual_regression_case(
     visual_farm_configured = bool(_split_visual_farm_endpoints())
     visual_farm_strict = bool(get_settings().visual_farm_strict)
 
-    if visual_farm_payload is not None and str(visual_farm_payload.get("status") or "").lower() in {"ok", "success", "completed"}:
+    if visual_farm_payload is not None and str(
+        visual_farm_payload.get("status") or ""
+    ).lower() in {"ok", "success", "completed"}:
         screenshot_mode = "playwright"
         diff_method = "pixel-rgba"
         provider_status = "connected"
         provider_failure_code = None
-        visual_farm_provider = str(visual_farm_payload.get("provider") or visual_farm_payload.get("providerName") or "visual-farm")
-        visual_farm_run_id = str(visual_farm_payload.get("runId") or visual_farm_payload.get("jobId") or "") or None
+        visual_farm_provider = str(
+            visual_farm_payload.get("provider")
+            or visual_farm_payload.get("providerName")
+            or "visual-farm"
+        )
+        visual_farm_run_id = (
+            str(
+                visual_farm_payload.get("runId")
+                or visual_farm_payload.get("jobId")
+                or ""
+            )
+            or None
+        )
         visual_farm_endpoint = str(visual_farm_payload.get("endpoint") or "") or None
-        visual_farm_latency_ms = int(visual_farm_payload.get("latencyMs", 0) or 0) or None
+        visual_farm_latency_ms = (
+            int(visual_farm_payload.get("latencyMs", 0) or 0) or None
+        )
         visual_farm_auth_source = str(visual_farm_payload.get("authSource") or "config")
-        screenshot_count = int(visual_farm_payload.get("screenshotCount", 0) or 0) or None
+        screenshot_count = (
+            int(visual_farm_payload.get("screenshotCount", 0) or 0) or None
+        )
         provider_attempts = list(visual_farm_payload.get("attempts") or [])
-        diff_percent = float(visual_farm_payload.get("actualDiffPercent", case.actual_diff_percent) or case.actual_diff_percent)
+        diff_percent = float(
+            visual_farm_payload.get("actualDiffPercent", case.actual_diff_percent)
+            or case.actual_diff_percent
+        )
         mismatch_pixels = int(visual_farm_payload.get("mismatchPixels", 0) or 0)
         compared_pixels = int(visual_farm_payload.get("comparedPixels", 0) or 0)
-        mismatch_ratio = float(visual_farm_payload.get("mismatchRatio", diff_percent) or diff_percent)
+        mismatch_ratio = float(
+            visual_farm_payload.get("mismatchRatio", diff_percent) or diff_percent
+        )
         mean_channel_delta = float(visual_farm_payload.get("meanChannelDelta", 0) or 0)
         max_channel_delta = int(visual_farm_payload.get("maxChannelDelta", 0) or 0)
-        threshold_delta = int(visual_farm_payload.get("thresholdDelta", threshold_delta) or threshold_delta)
-        threshold_exceeded_pixels = int(visual_farm_payload.get("thresholdExceededPixels", 0) or 0)
-        threshold_exceeded_ratio = float(visual_farm_payload.get("thresholdExceededRatio", 0) or 0)
+        threshold_delta = int(
+            visual_farm_payload.get("thresholdDelta", threshold_delta)
+            or threshold_delta
+        )
+        threshold_exceeded_pixels = int(
+            visual_farm_payload.get("thresholdExceededPixels", 0) or 0
+        )
+        threshold_exceeded_ratio = float(
+            visual_farm_payload.get("thresholdExceededRatio", 0) or 0
+        )
         compared_bytes = int(visual_farm_payload.get("comparedBytes", 0) or 0)
         mismatch_count = int(visual_farm_payload.get("mismatchBytes", 0) or 0)
-        baseline_screenshot_url, preview_screenshot_url = _extract_visual_farm_screenshot_urls(visual_farm_payload)
-        baseline_provider_ref = str(visual_farm_payload.get("baselineArtifactRef") or "").strip()
-        preview_provider_ref = str(visual_farm_payload.get("previewArtifactRef") or "").strip()
+        baseline_screenshot_url, preview_screenshot_url = (
+            _extract_visual_farm_screenshot_urls(visual_farm_payload)
+        )
+        baseline_provider_ref = str(
+            visual_farm_payload.get("baselineArtifactRef") or ""
+        ).strip()
+        preview_provider_ref = str(
+            visual_farm_payload.get("previewArtifactRef") or ""
+        ).strip()
         baseline_bytes: bytes | None = None
         preview_bytes: bytes | None = None
         if baseline_screenshot_url and preview_screenshot_url:
             try:
-                baseline_bytes = _download_visual_farm_screenshot(baseline_screenshot_url)
+                baseline_bytes = _download_visual_farm_screenshot(
+                    baseline_screenshot_url
+                )
                 preview_bytes = _download_visual_farm_screenshot(preview_screenshot_url)
-            except Exception as exc:
-                case_notes.append("visual farm screenshot urls detected but download failed; using provider artifact refs")
-                add_span_event("visual_regressions.screenshot_download_failed", {"sampleId": case.sample_id, "failureCode": "VISUAL_FARM_SCREENSHOT_FETCH_FAILED"})
-                capture_exception(exc, tags={"sample_id": case.sample_id, "stage": "visual_regressions.screenshot_download"})
+            except (
+                OSError,
+                HTTPException,
+                ValueError,
+                TypeError,
+                AttributeError,
+                RuntimeError,
+            ) as exc:
+                case_notes.append(
+                    "visual farm screenshot urls detected but download failed; using provider artifact refs"
+                )
+                add_span_event(
+                    "visual_regressions.screenshot_download_failed",
+                    {
+                        "sampleId": case.sample_id,
+                        "failureCode": "VISUAL_FARM_SCREENSHOT_FETCH_FAILED",
+                    },
+                )
+                capture_exception(
+                    exc,
+                    tags={
+                        "sample_id": case.sample_id,
+                        "stage": "visual_regressions.screenshot_download",
+                    },
+                )
         if baseline_bytes and preview_bytes:
             baseline_artifact = artifact_store.write_bytes(baseline_ref, baseline_bytes)
             preview_artifact = artifact_store.write_bytes(preview_ref, preview_bytes)
-            case_notes.append("visual farm screenshots downloaded and persisted as binary artifacts")
+            case_notes.append(
+                "visual farm screenshots downloaded and persisted as binary artifacts"
+            )
         else:
             missing_provider_artifacts = not (
                 (baseline_screenshot_url and preview_screenshot_url)
@@ -413,38 +513,86 @@ def _materialize_visual_regression_case(
                 provider_status = "failed"
                 provider_failure_code = "VISUAL_FARM_ARTIFACT_MISSING"
                 visual_farm_strict_blocked = True
-                case_notes.append("strict visual farm mode requires screenshot URLs or artifact refs from provider")
-                add_span_event("visual_regressions.strict_blocked", {"sampleId": case.sample_id, "failureCode": provider_failure_code})
-            if visual_farm_strict and baseline_screenshot_url and preview_screenshot_url:
+                case_notes.append(
+                    "strict visual farm mode requires screenshot URLs or artifact refs from provider"
+                )
+                add_span_event(
+                    "visual_regressions.strict_blocked",
+                    {"sampleId": case.sample_id, "failureCode": provider_failure_code},
+                )
+            if (
+                visual_farm_strict
+                and baseline_screenshot_url
+                and preview_screenshot_url
+            ):
                 provider_status = "failed"
                 provider_failure_code = "VISUAL_FARM_SCREENSHOT_FETCH_FAILED"
                 visual_farm_strict_blocked = True
-                case_notes.append("strict visual farm mode requires downloadable screenshots; screenshot fetch failed")
-                add_span_event("visual_regressions.strict_blocked", {"sampleId": case.sample_id, "failureCode": provider_failure_code})
+                case_notes.append(
+                    "strict visual farm mode requires downloadable screenshots; screenshot fetch failed"
+                )
+                add_span_event(
+                    "visual_regressions.strict_blocked",
+                    {"sampleId": case.sample_id, "failureCode": provider_failure_code},
+                )
             baseline_artifact = artifact_store.write_text(
                 baseline_ref,
-                str(baseline_provider_ref or baseline_screenshot_url or "visual-farm:baseline"),
+                str(
+                    baseline_provider_ref
+                    or baseline_screenshot_url
+                    or "visual-farm:baseline"
+                ),
             )
             preview_artifact = artifact_store.write_text(
                 preview_ref,
-                str(preview_provider_ref or preview_screenshot_url or "visual-farm:preview"),
+                str(
+                    preview_provider_ref
+                    or preview_screenshot_url
+                    or "visual-farm:preview"
+                ),
             )
-    elif visual_farm_payload is not None and visual_farm_configured and visual_farm_strict:
+    elif (
+        visual_farm_payload is not None
+        and visual_farm_configured
+        and visual_farm_strict
+    ):
         provider_status = "failed"
-        provider_failure_code = str(visual_farm_payload.get("failureCode") or "VISUAL_FARM_FAILED")
-        visual_farm_provider = str(visual_farm_payload.get("provider") or visual_farm_payload.get("providerName") or "visual-farm")
-        visual_farm_run_id = str(visual_farm_payload.get("runId") or visual_farm_payload.get("jobId") or "") or None
+        provider_failure_code = str(
+            visual_farm_payload.get("failureCode") or "VISUAL_FARM_FAILED"
+        )
+        visual_farm_provider = str(
+            visual_farm_payload.get("provider")
+            or visual_farm_payload.get("providerName")
+            or "visual-farm"
+        )
+        visual_farm_run_id = (
+            str(
+                visual_farm_payload.get("runId")
+                or visual_farm_payload.get("jobId")
+                or ""
+            )
+            or None
+        )
         visual_farm_endpoint = str(visual_farm_payload.get("endpoint") or "") or None
-        visual_farm_latency_ms = int(visual_farm_payload.get("latencyMs", 0) or 0) or None
+        visual_farm_latency_ms = (
+            int(visual_farm_payload.get("latencyMs", 0) or 0) or None
+        )
         visual_farm_auth_source = str(visual_farm_payload.get("authSource") or "config")
         visual_farm_strict_blocked = True
-        screenshot_count = int(visual_farm_payload.get("screenshotCount", 0) or 0) or None
+        screenshot_count = (
+            int(visual_farm_payload.get("screenshotCount", 0) or 0) or None
+        )
         provider_attempts = list(visual_farm_payload.get("attempts") or [])
         screenshot_mode = "manifest"
         diff_method = "byte-fallback"
-        diff_percent = max(case.expected_max_diff_percent + 0.1, case.actual_diff_percent)
+        diff_percent = max(
+            case.expected_max_diff_percent + 0.1, case.actual_diff_percent
+        )
         mismatch_ratio = diff_percent
-        add_span_event("visual_regressions.provider_failed", {"sampleId": case.sample_id, "failureCode": provider_failure_code})
+        add_span_event(
+            "visual_regressions.provider_failed",
+            {"sampleId": case.sample_id, "failureCode": provider_failure_code},
+        )
     else:
         provider_status = "not_configured" if not visual_farm_configured else "fallback"
         provider_failure_code = (
@@ -453,12 +601,21 @@ def _materialize_visual_regression_case(
             else None
         )
         visual_farm_provider = (
-            str(visual_farm_payload.get("provider") or visual_farm_payload.get("providerName") or "visual-farm")
+            str(
+                visual_farm_payload.get("provider")
+                or visual_farm_payload.get("providerName")
+                or "visual-farm"
+            )
             if visual_farm_payload is not None
             else None
         )
         visual_farm_run_id = (
-            str(visual_farm_payload.get("runId") or visual_farm_payload.get("jobId") or "") or None
+            str(
+                visual_farm_payload.get("runId")
+                or visual_farm_payload.get("jobId")
+                or ""
+            )
+            or None
             if visual_farm_payload is not None
             else None
         )
@@ -561,13 +718,18 @@ def _materialize_visual_regression_case(
     )
 
 
-def build_visual_regression_runs(sample_set: RegressionSampleSet | None = None, *, strict_mode: bool = False) -> VisualRegressionRunsReport:
+def build_visual_regression_runs(
+    sample_set: RegressionSampleSet | None = None, *, strict_mode: bool = False
+) -> VisualRegressionRunsReport:
     sample_set = sample_set or build_regression_sample_set()
     report = build_visual_regression_report(sample_set)
     artifact_store = get_artifact_store()
     configured_endpoints = _split_visual_farm_endpoints()
     enriched_cases: list[VisualRegressionCase] = []
-    with trace_span("visual_regressions.run", {"sampleCount": report.sample_count, "strictMode": strict_mode}):
+    with trace_span(
+        "visual_regressions.run",
+        {"sampleCount": report.sample_count, "strictMode": strict_mode},
+    ):
         for case in report.cases:
             with trace_span(
                 "visual_regressions.case",
@@ -577,11 +739,23 @@ def build_visual_regression_runs(sample_set: RegressionSampleSet | None = None, 
                     "strictMode": strict_mode,
                 },
             ):
-                updated_case = _materialize_visual_regression_case(case, artifact_store=artifact_store, strict_mode=strict_mode)
+                updated_case = _materialize_visual_regression_case(
+                    case, artifact_store=artifact_store, strict_mode=strict_mode
+                )
                 enriched_cases.append(updated_case)
 
-    farm_providers = sorted({str(case.visual_farm_provider) for case in enriched_cases if case.visual_farm_provider})
-    farm_latency_values = [int(case.visual_farm_latency_ms) for case in enriched_cases if case.visual_farm_latency_ms is not None]
+    farm_providers = sorted(
+        {
+            str(case.visual_farm_provider)
+            for case in enriched_cases
+            if case.visual_farm_provider
+        }
+    )
+    farm_latency_values = [
+        int(case.visual_farm_latency_ms)
+        for case in enriched_cases
+        if case.visual_farm_latency_ms is not None
+    ]
     attempted_endpoints = sorted(
         {
             str(attempt.get("endpoint"))
@@ -597,7 +771,8 @@ def build_visual_regression_runs(sample_set: RegressionSampleSet | None = None, 
             for attempt in (case.provider_attempts or [])
             if isinstance(attempt, dict)
             and attempt.get("endpoint")
-            and str(attempt.get("status") or "").lower() not in {"connected", "ok", "success", "completed"}
+            and str(attempt.get("status") or "").lower()
+            not in {"connected", "ok", "success", "completed"}
         }
     )
     run = VisualRegressionRun(
@@ -605,21 +780,43 @@ def build_visual_regression_runs(sample_set: RegressionSampleSet | None = None, 
         sample_count=report.sample_count,
         pass_count=sum(1 for case in enriched_cases if case.passed),
         fail_count=sum(1 for case in enriched_cases if not case.passed),
-        average_diff_percent=round(sum(case.actual_diff_percent for case in enriched_cases) / max(len(enriched_cases), 1), 2),
+        average_diff_percent=round(
+            sum(case.actual_diff_percent for case in enriched_cases)
+            / max(len(enriched_cases), 1),
+            2,
+        ),
         strict_mode=strict_mode,
-        farm_provider=farm_providers[0] if len(farm_providers) == 1 else ", ".join(farm_providers) if farm_providers else None,
-        connected_case_count=sum(1 for case in enriched_cases if case.provider_status == "connected"),
-        strict_blocked_case_count=sum(1 for case in enriched_cases if case.visual_farm_strict_blocked),
-        failed_case_count=sum(1 for case in enriched_cases if case.provider_status == "failed"),
-        fallback_case_count=sum(1 for case in enriched_cases if case.provider_status == "fallback"),
-        not_configured_case_count=sum(1 for case in enriched_cases if case.provider_status == "not_configured"),
+        farm_provider=farm_providers[0]
+        if len(farm_providers) == 1
+        else ", ".join(farm_providers)
+        if farm_providers
+        else None,
+        connected_case_count=sum(
+            1 for case in enriched_cases if case.provider_status == "connected"
+        ),
+        strict_blocked_case_count=sum(
+            1 for case in enriched_cases if case.visual_farm_strict_blocked
+        ),
+        failed_case_count=sum(
+            1 for case in enriched_cases if case.provider_status == "failed"
+        ),
+        fallback_case_count=sum(
+            1 for case in enriched_cases if case.provider_status == "fallback"
+        ),
+        not_configured_case_count=sum(
+            1 for case in enriched_cases if case.provider_status == "not_configured"
+        ),
         configured_endpoint_count=len(configured_endpoints),
         configured_endpoints=configured_endpoints,
         attempted_endpoint_count=len(attempted_endpoints),
         attempted_endpoints=attempted_endpoints,
         failed_endpoints=failed_endpoints,
-        provider_attempt_count=sum(len(case.provider_attempts or []) for case in enriched_cases),
-        average_farm_latency_ms=int(sum(farm_latency_values) / len(farm_latency_values)) if farm_latency_values else None,
+        provider_attempt_count=sum(
+            len(case.provider_attempts or []) for case in enriched_cases
+        ),
+        average_farm_latency_ms=int(sum(farm_latency_values) / len(farm_latency_values))
+        if farm_latency_values
+        else None,
         cases=enriched_cases,
     )
     set_span_attributes(
@@ -647,14 +844,22 @@ def build_visual_regression_runs(sample_set: RegressionSampleSet | None = None, 
 
 def _split_visual_farm_endpoints() -> list[str]:
     settings = get_settings()
-    values = [item.strip() for item in str(settings.visual_farm_endpoints or "").replace("\n", ",").split(",") if item.strip()]
+    values = [
+        item.strip()
+        for item in str(settings.visual_farm_endpoints or "")
+        .replace("\n", ",")
+        .split(",")
+        if item.strip()
+    ]
     single = str(settings.visual_farm_endpoint or "").strip()
     if single and single not in values:
         values.append(single)
     return values
 
 
-def _run_visual_farm_case(case: VisualRegressionCase, *, strict_mode: bool) -> dict[str, object] | None:
+def _run_visual_farm_case(
+    case: VisualRegressionCase, *, strict_mode: bool
+) -> dict[str, object] | None:
     endpoints = _split_visual_farm_endpoints()
     if not endpoints:
         return None
@@ -672,7 +877,11 @@ def _run_visual_farm_case(case: VisualRegressionCase, *, strict_mode: bool) -> d
         "expectedMaxDiffPercent": case.expected_max_diff_percent,
         "strictMode": bool(strict_mode),
     }
-    request_headers = {"User-Agent": "SEO-AD-AutoPilot/1.0", "Accept": "application/json", "Content-Type": "application/json"}
+    request_headers = {
+        "User-Agent": "SEO-AD-AutoPilot/1.0",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
     if token:
         request_headers[auth_header or "Authorization"] = f"Bearer {token}"
     attempts: list[dict[str, object]] = []
@@ -698,7 +907,9 @@ def _run_visual_farm_case(case: VisualRegressionCase, *, strict_mode: bool) -> d
                 body["attempts"] = attempts
                 body.setdefault("authSource", auth_source)
                 return body
-            last_failure_code = str(body.get("failureCode") or "VISUAL_FARM_RESPONSE_INVALID")
+            last_failure_code = str(
+                body.get("failureCode") or "VISUAL_FARM_RESPONSE_INVALID"
+            )
             last_reason = str(body.get("fallbackReason") or f"status={status}")
             attempts.append(
                 {
@@ -722,7 +933,14 @@ def _run_visual_farm_case(case: VisualRegressionCase, *, strict_mode: bool) -> d
                 }
             )
             continue
-        except Exception:
+        except (
+            OSError,
+            HTTPException,
+            ValueError,
+            TypeError,
+            AttributeError,
+            RuntimeError,
+        ):
             last_failure_code = "VISUAL_FARM_REQUEST_FAILED"
             last_reason = "request_failed"
             attempts.append(
@@ -756,7 +974,12 @@ def build_skill_regression_report() -> SkillRegressionReport:
         rollback_supported = bool(skill.rollback_supported)
         observability_ready = bool(skill.observability)
         failure_contract_present = bool(skill.failure_contract.strip())
-        passed = bool(skill.skill_id and skill.skill_id.count("/") == 1 and observability_ready and failure_contract_present)
+        passed = bool(
+            skill.skill_id
+            and skill.skill_id.count("/") == 1
+            and observability_ready
+            and failure_contract_present
+        )
         if destructive:
             destructive_count += 1
             passed = passed and required_approval
@@ -784,7 +1007,8 @@ def build_skill_regression_report() -> SkillRegressionReport:
             )
         )
     return SkillRegressionReport(
-        report_id="skill-regress-" + utcnow().isoformat().replace(":", "").replace("-", ""),
+        report_id="skill-regress-"
+        + utcnow().isoformat().replace(":", "").replace("-", ""),
         sample_count=len(cases),
         pass_count=pass_count,
         fail_count=fail_count,

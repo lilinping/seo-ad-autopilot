@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from .base import (
     AdFormat,
@@ -15,15 +15,15 @@ from .base import (
 
 class AdSensePlatform(AdPlatform):
     """Google AdSense - the most common ad platform for small-medium sites."""
-    
+
     @property
     def name(self) -> str:
         return "Google AdSense"
-    
+
     @property
     def platform_type(self) -> AdPlatformType:
         return AdPlatformType.ADSENSE
-    
+
     @property
     def supported_formats(self) -> list[AdFormat]:
         return [
@@ -33,33 +33,33 @@ class AdSensePlatform(AdPlatform):
             AdFormat.BANNER,
             AdFormat.VIDEO,
         ]
-    
+
     def is_suitable_for_site(self, site_profile: dict[str, Any]) -> AdRecommendation:
         """Determine if AdSense is suitable for a site."""
         content_type = site_profile.get("content_type", "unknown")
         monthly_visits = site_profile.get("monthly_visits", 0)
-        
+
         # AdSense is suitable for most content sites
         confidence = 0.7
-        
+
         reasons = [
             "AdSense is easy to set up",
             "Low traffic threshold (1000+ monthly visits)",
             "Auto-optimizes ad placements",
             "Supports multiple ad formats",
         ]
-        
+
         if content_type == "content":
             confidence = 0.9
             reasons.append("Content sites are ideal for AdSense")
         elif content_type == "ecommerce":
             confidence = 0.5
             reasons.append("E-commerce sites may benefit more from direct partnerships")
-        
+
         if monthly_visits < 1000:
             confidence = 0.3
             reasons.append("Low traffic may limit earnings")
-        
+
         return AdRecommendation(
             platform=self.name,
             platform_type=self.platform_type,
@@ -73,7 +73,7 @@ class AdSensePlatform(AdPlatform):
             ],
             estimated_rpm=2.0 if content_type == "content" else 1.0,
         )
-    
+
     def get_integration_code(self, slot: AdSlot) -> str:
         """Generate AdSense integration code."""
         return f"""<ins class="adsbygoogle"
@@ -85,7 +85,7 @@ class AdSensePlatform(AdPlatform):
 <script>
      (adsbygoogle = window.adsbygoogle || []).push({{}});
 </script>"""
-    
+
     def get_requirements(self) -> list[str]:
         return [
             "Google AdSense account approval",
@@ -94,7 +94,7 @@ class AdSensePlatform(AdPlatform):
             "Privacy policy page",
             "Cookie consent mechanism",
         ]
-    
+
     def get_policy_constraints(self) -> list[str]:
         return [
             "No click incentivization",

@@ -2,21 +2,20 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Iterable, Optional
+from typing import Any
 from urllib.parse import urlparse
 
-from .crawler import crawl_page
 from .connectors import DeploymentGateway
+from .crawler import crawl_page
 from .models import (
     ApprovalRequest,
     ApprovalStatus,
     BusinessClassifierRule,
     ConnectionHealth,
     ConnectorStatus,
-    IngestionReport,
-    SourceEvidence,
     DeploymentMode,
     DeploymentRecord,
+    IngestionReport,
     MetricSnapshot,
     Opportunity,
     OpportunitySet,
@@ -25,14 +24,16 @@ from .models import (
     Plan,
     PlanStep,
     PreviewArtifact,
+    ProjectConnection,
     ProjectSummary,
     RegressionCaseResult,
     RegressionReport,
-    ProjectConnection,
+    RegressionSample,
     RollbackBundle,
     SiteClass,
     SiteIntake,
     SiteProfile,
+    SourceEvidence,
     SourceMetricSummary,
     TaskSummary,
     UXReview,
@@ -52,7 +53,7 @@ class SiteClassification:
 
 
 class Sniffer:
-    def __init__(self, rules: Optional[list[BusinessClassifierRule]] = None) -> None:
+    def __init__(self, rules: list[BusinessClassifierRule] | None = None) -> None:
         self.rules = rules or self._default_rules()
 
     @staticmethod
@@ -142,15 +143,22 @@ class Sniffer:
                     SiteClass.brand: ["brand_mentions", "navigation_depth"],
                 }[rule.vertical]
                 return SiteClassification(rule.vertical, brand_voice, trust_signals)
-        return SiteClassification(SiteClass.brand, "brand-led", ["brand_mentions", "navigation_depth"])
+        return SiteClassification(
+            SiteClass.brand, "brand-led", ["brand_mentions", "navigation_depth"]
+        )
 
-    def build_pages(self, intake: SiteIntake, classification: SiteClassification) -> list[PageSnapshot]:
+    def build_pages(
+        self, intake: SiteIntake, classification: SiteClassification
+    ) -> list[PageSnapshot]:
         base_url = intake.url.rstrip("/")
-        enable_browser_crawl = os.getenv("SEO_AD_BOT_ENABLE_BROWSER_CRAWL", "false").lower() in {"1", "true", "yes"}
+        enable_browser_crawl = os.getenv(
+            "SEO_AD_BOT_ENABLE_BROWSER_CRAWL", "false"
+        ).lower() in {"1", "true", "yes"}
         real_homepage = (
             crawl_page(
                 intake.url,
-                fallback_title=intake.site_name or urlparse(intake.url).netloc.replace("www.", "").title(),
+                fallback_title=intake.site_name
+                or urlparse(intake.url).netloc.replace("www.", "").title(),
                 fallback_description="Live crawl unavailable, using synthetic page model.",
             )
             if enable_browser_crawl
@@ -158,37 +166,197 @@ class Sniffer:
         )
         if classification.vertical == SiteClass.ecommerce:
             templates = [
-                (base_url, "Catalog Momentum", "Shop the collections that matter most.", 780, 18, 4, 28, 1, ["Product", "BreadcrumbList"]),
-                (f"{base_url}/collections", "Collection Index", "Browse curated collections with intent-first filters.", 640, 26, 7, 34, 2, ["ItemList"]),
-                (f"{base_url}/product/launch-kit", "Launch Kit", "A featured product built to convert on mobile.", 520, 14, 3, 22, 1, ["Product", "Offer"]),
+                (
+                    base_url,
+                    "Catalog Momentum",
+                    "Shop the collections that matter most.",
+                    780,
+                    18,
+                    4,
+                    28,
+                    1,
+                    ["Product", "BreadcrumbList"],
+                ),
+                (
+                    f"{base_url}/collections",
+                    "Collection Index",
+                    "Browse curated collections with intent-first filters.",
+                    640,
+                    26,
+                    7,
+                    34,
+                    2,
+                    ["ItemList"],
+                ),
+                (
+                    f"{base_url}/product/launch-kit",
+                    "Launch Kit",
+                    "A featured product built to convert on mobile.",
+                    520,
+                    14,
+                    3,
+                    22,
+                    1,
+                    ["Product", "Offer"],
+                ),
             ]
         elif classification.vertical == SiteClass.content:
             templates = [
-                (base_url, "Editorial Signal", "High-intent articles with clear authority cues.", 1320, 24, 6, 18, 2, ["Organization", "WebSite"]),
-                (f"{base_url}/insights", "Insights Hub", "Topic clusters and evergreen briefings.", 1580, 31, 8, 24, 3, ["CollectionPage"]),
-                (f"{base_url}/insights/seo-autopilot", "SEO AutoPilot", "A deep article with snippet-ready sections.", 1720, 38, 10, 26, 3, ["Article", "FAQPage"]),
+                (
+                    base_url,
+                    "Editorial Signal",
+                    "High-intent articles with clear authority cues.",
+                    1320,
+                    24,
+                    6,
+                    18,
+                    2,
+                    ["Organization", "WebSite"],
+                ),
+                (
+                    f"{base_url}/insights",
+                    "Insights Hub",
+                    "Topic clusters and evergreen briefings.",
+                    1580,
+                    31,
+                    8,
+                    24,
+                    3,
+                    ["CollectionPage"],
+                ),
+                (
+                    f"{base_url}/insights/seo-autopilot",
+                    "SEO AutoPilot",
+                    "A deep article with snippet-ready sections.",
+                    1720,
+                    38,
+                    10,
+                    26,
+                    3,
+                    ["Article", "FAQPage"],
+                ),
             ]
         elif classification.vertical in {SiteClass.saas, SiteClass.tool}:
             templates = [
-                (base_url, "Product Clarity", "Outcome-led messaging above the fold.", 980, 22, 5, 24, 2, ["SoftwareApplication"]),
-                (f"{base_url}/pricing", "Pricing", "Transparent plans and upgrade triggers.", 730, 18, 4, 20, 2, ["OfferCatalog"]),
-                (f"{base_url}/use-cases", "Use Cases", "Intent-specific journeys for distinct segments.", 1140, 27, 7, 22, 2, ["ItemList"]),
+                (
+                    base_url,
+                    "Product Clarity",
+                    "Outcome-led messaging above the fold.",
+                    980,
+                    22,
+                    5,
+                    24,
+                    2,
+                    ["SoftwareApplication"],
+                ),
+                (
+                    f"{base_url}/pricing",
+                    "Pricing",
+                    "Transparent plans and upgrade triggers.",
+                    730,
+                    18,
+                    4,
+                    20,
+                    2,
+                    ["OfferCatalog"],
+                ),
+                (
+                    f"{base_url}/use-cases",
+                    "Use Cases",
+                    "Intent-specific journeys for distinct segments.",
+                    1140,
+                    27,
+                    7,
+                    22,
+                    2,
+                    ["ItemList"],
+                ),
             ]
         elif classification.vertical == SiteClass.ymyl:
             templates = [
-                (base_url, "Trust Landing", "High-trust landing page with strong policy framing.", 890, 16, 4, 20, 2, ["Organization"]),
-                (f"{base_url}/about", "About", "Credentials, policy, and review process.", 700, 14, 3, 18, 1, ["AboutPage"]),
-                (f"{base_url}/resources", "Resources", "Reference material without aggressive monetization.", 1040, 22, 6, 20, 2, ["Article"]),
+                (
+                    base_url,
+                    "Trust Landing",
+                    "High-trust landing page with strong policy framing.",
+                    890,
+                    16,
+                    4,
+                    20,
+                    2,
+                    ["Organization"],
+                ),
+                (
+                    f"{base_url}/about",
+                    "About",
+                    "Credentials, policy, and review process.",
+                    700,
+                    14,
+                    3,
+                    18,
+                    1,
+                    ["AboutPage"],
+                ),
+                (
+                    f"{base_url}/resources",
+                    "Resources",
+                    "Reference material without aggressive monetization.",
+                    1040,
+                    22,
+                    6,
+                    20,
+                    2,
+                    ["Article"],
+                ),
             ]
         else:
             templates = [
-                (base_url, "Brand Core", "A compact, trust-rich landing page.", 860, 18, 4, 20, 1, ["Organization"]),
-                (f"{base_url}/overview", "Overview", "What the company does and why it matters.", 780, 20, 4, 18, 2, ["WebPage"]),
-                (f"{base_url}/stories", "Stories", "Case studies and proof points.", 980, 22, 6, 22, 2, ["Article"]),
+                (
+                    base_url,
+                    "Brand Core",
+                    "A compact, trust-rich landing page.",
+                    860,
+                    18,
+                    4,
+                    20,
+                    1,
+                    ["Organization"],
+                ),
+                (
+                    f"{base_url}/overview",
+                    "Overview",
+                    "What the company does and why it matters.",
+                    780,
+                    20,
+                    4,
+                    18,
+                    2,
+                    ["WebPage"],
+                ),
+                (
+                    f"{base_url}/stories",
+                    "Stories",
+                    "Case studies and proof points.",
+                    980,
+                    22,
+                    6,
+                    22,
+                    2,
+                    ["Article"],
+                ),
             ]
         pages: list[PageSnapshot] = []
         for index, item in enumerate(templates):
-            page_url, title, description, words, internal_links, external_links, images, missing_alt, structured_data = item
+            (
+                page_url,
+                title,
+                description,
+                words,
+                internal_links,
+                external_links,
+                images,
+                missing_alt,
+                structured_data,
+            ) = item
             cta_count = 1 if index == 0 else 2
             if classification.vertical == SiteClass.content and index == 2:
                 cta_count = 1
@@ -202,7 +370,12 @@ class Sniffer:
                         url=page_url,
                         title=title,
                         description=description,
-                        headings=[title, "Why it matters", "How it works", "What changes"],
+                        headings=[
+                            title,
+                            "Why it matters",
+                            "How it works",
+                            "What changes",
+                        ],
                         word_count=words,
                         internal_links=internal_links,
                         external_links=external_links,
@@ -226,7 +399,7 @@ class Query:
         classification: SiteClassification,
         pages: list[PageSnapshot],
         intake: SiteIntake,
-        market_evidence: Optional[list[SourceEvidence]] = None,
+        market_evidence: list[SourceEvidence] | None = None,
     ) -> OpportunitySet:
         seo: list[Opportunity] = [
             Opportunity(
@@ -261,13 +434,15 @@ class Query:
                 impact_score=79,
                 effort_score=3,
                 risk_score=16,
-                skill_ids=["seo/internal-link-builder", "seo/adaptive-component-generator"],
+                skill_ids=[
+                    "seo/internal-link-builder",
+                    "seo/adaptive-component-generator",
+                ],
                 preview_target="link-rail",
                 evidence=[str(pages[0].internal_links), str(pages[-1].internal_links)],
             ),
         ]
-        for opportunity in self._market_seo_opportunities(market_evidence or []):
-            seo.append(opportunity)
+        seo.extend(self._market_seo_opportunities(market_evidence or []))
         technical: list[Opportunity] = [
             Opportunity(
                 id=new_id("tech"),
@@ -333,7 +508,12 @@ class Query:
                     risk_score=92,
                     skill_ids=["ad/ad-slot-auditor"],
                     preview_target="no-ad-rail",
-                    evidence=[classification.vertical.value, "brand whitelist missing" if not intake.brand_whitelist else "policy gate"],
+                    evidence=[
+                        classification.vertical.value,
+                        "brand whitelist missing"
+                        if not intake.brand_whitelist
+                        else "policy gate",
+                    ],
                 )
             ]
         else:
@@ -346,7 +526,11 @@ class Query:
                     impact_score=83,
                     effort_score=4,
                     risk_score=29,
-                    skill_ids=["ad/ad-slot-auditor", "ad/provider-integrator", "ad/ad-wrapper-renderer"],
+                    skill_ids=[
+                        "ad/ad-slot-auditor",
+                        "ad/provider-integrator",
+                        "ad/ad-wrapper-renderer",
+                    ],
                     preview_target="sponsor-rail",
                     evidence=[pages[1].url, pages[0].title],
                 ),
@@ -365,8 +549,12 @@ class Query:
             ]
         return OpportunitySet(seo=seo, ad=ad, technical=technical, ux=ux)
 
-    def _market_seo_opportunities(self, market_evidence: list[SourceEvidence]) -> list[Opportunity]:
-        connected = [item for item in market_evidence if item.status == ConnectorStatus.connected]
+    def _market_seo_opportunities(
+        self, market_evidence: list[SourceEvidence]
+    ) -> list[Opportunity]:
+        connected = [
+            item for item in market_evidence if item.status == ConnectorStatus.connected
+        ]
         if not connected:
             return []
 
@@ -385,7 +573,10 @@ class Query:
                     impact_score=88,
                     effort_score=4,
                     risk_score=22,
-                    skill_ids=["seo/content-opportunity-finder", "seo/adaptive-component-generator"],
+                    skill_ids=[
+                        "seo/content-opportunity-finder",
+                        "seo/adaptive-component-generator",
+                    ],
                     preview_target="trend-cluster",
                     evidence=signals or [trend.source_ref or "trend-source"],
                 )
@@ -403,7 +594,10 @@ class Query:
                     impact_score=84,
                     effort_score=3,
                     risk_score=20,
-                    skill_ids=["seo/content-opportunity-finder", "seo/technical-seo-patcher"],
+                    skill_ids=[
+                        "seo/content-opportunity-finder",
+                        "seo/technical-seo-patcher",
+                    ],
                     preview_target="news-brief",
                     evidence=signals or [news.source_ref or "news-source"],
                 )
@@ -435,7 +629,9 @@ class Query:
             for key in keys:
                 value = sample.get(key)
                 if isinstance(value, list):
-                    extracted = [str(item).strip() for item in value if str(item).strip()]
+                    extracted = [
+                        str(item).strip() for item in value if str(item).strip()
+                    ]
                     if extracted:
                         return extracted[:4]
         source_bits = [evidence.source_ref or "", evidence.summary]
@@ -458,7 +654,9 @@ class Strategist:
         risk_score = self._calculate_risk(profile, selected, intake)
         deployment_mode = self._resolve_deployment_mode(intake)
         auto_deploy_allowed = risk_score < 80
-        requires_manual_approval = any(step.approval_required for step in steps) or risk_score >= 60
+        requires_manual_approval = (
+            any(step.approval_required for step in steps) or risk_score >= 60
+        )
         rationale = [
             f"Vertical detected as {profile.vertical.value}.",
             f"Selected {len(steps)} skill-backed steps across SEO, AD, deploy, and observe.",
@@ -479,8 +677,15 @@ class Strategist:
         return plan, ux_review
 
     def _select_opportunities(self, opportunities: OpportunitySet) -> list[Opportunity]:
-        buckets = opportunities.seo + opportunities.technical + opportunities.ux + opportunities.ad
-        return sorted(buckets, key=lambda item: (-item.impact_score, item.effort_score))[:6]
+        buckets = (
+            opportunities.seo
+            + opportunities.technical
+            + opportunities.ux
+            + opportunities.ad
+        )
+        return sorted(
+            buckets, key=lambda item: (-item.impact_score, item.effort_score)
+        )[:6]
 
     def _build_steps(
         self,
@@ -526,7 +731,9 @@ class Strategist:
                         rollback_supported=skill.rollback_supported,
                     )
                 )
-        release_skill = self._release_skill_for_mode(self._resolve_deployment_mode(intake))
+        release_skill = self._release_skill_for_mode(
+            self._resolve_deployment_mode(intake)
+        )
         release_meta = registry.get(release_skill)
         if release_meta:
             steps.append(
@@ -558,7 +765,9 @@ class Strategist:
                 )
         return steps
 
-    def _calculate_risk(self, profile: SiteProfile, opportunities: list[Opportunity], intake: SiteIntake) -> int:
+    def _calculate_risk(
+        self, profile: SiteProfile, opportunities: list[Opportunity], intake: SiteIntake
+    ) -> int:
         base = {
             SiteClass.ecommerce: 44,
             SiteClass.content: 51,
@@ -569,25 +778,51 @@ class Strategist:
             SiteClass.ymyl: 82,
         }[profile.vertical]
         base += 8 if not intake.repo_url and not intake.cms_name else 0
-        base += 12 if any(item.category == "ad" and "Do not recommend" in item.title for item in opportunities) else 0
+        base += (
+            12
+            if any(
+                item.category == "ad" and "Do not recommend" in item.title
+                for item in opportunities
+            )
+            else 0
+        )
         base += min(14, sum(item.risk_score for item in opportunities[:4]) // 12)
         return max(0, min(100, base))
 
-    def _review_ux(self, profile: SiteProfile, opportunities: list[Opportunity], risk_score: int) -> UXReview:
+    def _review_ux(
+        self, profile: SiteProfile, opportunities: list[Opportunity], risk_score: int
+    ) -> UXReview:
         issues: list[str] = []
         recommendations: list[str] = []
-        if any(item.category == "ad" and "Do not recommend" in item.title for item in opportunities):
-            issues.append("Monetization should be deferred until trust signals improve.")
-            recommendations.append("Keep the page free of ads and focus on editorial or support intent.")
+        if any(
+            item.category == "ad" and "Do not recommend" in item.title
+            for item in opportunities
+        ):
+            issues.append(
+                "Monetization should be deferred until trust signals improve."
+            )
+            recommendations.append(
+                "Keep the page free of ads and focus on editorial or support intent."
+            )
         if profile.pages and profile.pages[0].cta_count < 2:
             issues.append("Primary CTA density is low on the lead page.")
-            recommendations.append("Add one supporting action but keep the current primary path intact.")
+            recommendations.append(
+                "Add one supporting action but keep the current primary path intact."
+            )
         if risk_score >= 70:
-            issues.append("Manual approval is required before any write path can be released.")
-            recommendations.append("Use preview-only and PR artifacts as the first release boundary.")
+            issues.append(
+                "Manual approval is required before any write path can be released."
+            )
+            recommendations.append(
+                "Use preview-only and PR artifacts as the first release boundary."
+            )
         score = max(35, 100 - len(issues) * 14 - max(0, risk_score - 55) // 2)
-        notes = [f"Reviewed {len(profile.pages)} pages and {len(opportunities)} selected opportunities."]
-        return UXReview(score=score, issues=issues, notes=notes, recommendations=recommendations)
+        notes = [
+            f"Reviewed {len(profile.pages)} pages and {len(opportunities)} selected opportunities."
+        ]
+        return UXReview(
+            score=score, issues=issues, notes=notes, recommendations=recommendations
+        )
 
     def _resolve_deployment_mode(self, intake: SiteIntake) -> DeploymentMode:
         if intake.repo_url:
@@ -618,8 +853,8 @@ class Strategist:
         self,
         intake: SiteIntake,
         classification: SiteClassification,
-        site_id: Optional[str] = None,
-        ingestion_report: Optional[IngestionReport] = None,
+        site_id: str | None = None,
+        ingestion_report: IngestionReport | None = None,
     ) -> SiteProfile:
         pages = Sniffer().build_pages(intake, classification)
         page_count = max(6, len(pages) * 4 + len(intake.sitemap_urls))
@@ -635,7 +870,14 @@ class Strategist:
                     for item in ingestion_report.evidence
                 ]
             )
-            page_count += min(8, sum(1 for item in ingestion_report.evidence if item.provider.value == "sitemap"))
+            page_count += min(
+                8,
+                sum(
+                    1
+                    for item in ingestion_report.evidence
+                    if item.provider.value == "sitemap"
+                ),
+            )
         base_risk = {
             SiteClass.ecommerce: 44,
             SiteClass.content: 52,
@@ -651,7 +893,8 @@ class Strategist:
             base_risk += 4
         return SiteProfile(
             site_id=site_id or new_id("site"),
-            name=intake.site_name or urlparse(intake.url).netloc.replace("www.", "").title(),
+            name=intake.site_name
+            or urlparse(intake.url).netloc.replace("www.", "").title(),
             url=intake.url,
             vertical=classification.vertical,
             language=intake.language,
@@ -664,7 +907,9 @@ class Strategist:
             risk_score=min(100, base_risk),
         )
 
-    def build_preview(self, profile: SiteProfile, plan: Plan, opportunities: OpportunitySet) -> PreviewArtifact:
+    def build_preview(
+        self, profile: SiteProfile, plan: Plan, opportunities: OpportunitySet
+    ) -> PreviewArtifact:
         featured = profile.pages[0]
         before_html = f"""
 <main class="page-shell">
@@ -676,39 +921,36 @@ class Strategist:
 </main>
 """.strip()
         after_sections = [
-            "  <section class=\"hero hero--expanded\">",
-            f"    <div class=\"eyebrow\">{profile.vertical.value.upper()}</div>",
+            '  <section class="hero hero--expanded">',
+            f'    <div class="eyebrow">{profile.vertical.value.upper()}</div>',
             f"    <h1>{featured.title} with sharper intent framing</h1>",
             f"    <p>{featured.description} with proof-led structure and clearer navigation.</p>",
-            "    <a class=\"cta cta--primary\" href=\"#primary\">Continue</a>",
+            '    <a class="cta cta--primary" href="#primary">Continue</a>',
             "  </section>",
         ]
         if opportunities.ad:
-            after_sections.append("  <aside class=\"native-ad-rail\">Contextual sponsorship rail</aside>")
+            after_sections.append(
+                '  <aside class="native-ad-rail">Contextual sponsorship rail</aside>'
+            )
         after_sections.extend(
             [
-                "  <section class=\"trust-band\">",
-                "    <div class=\"trust-card\">Internal link graph reinforced</div>",
-                "    <div class=\"trust-card\">Structured data hardened</div>",
+                '  <section class="trust-band">',
+                '    <div class="trust-card">Internal link graph reinforced</div>',
+                '    <div class="trust-card">Structured data hardened</div>',
                 "  </section>",
                 "</main>",
             ]
         )
-        after_html = "\n".join(["<main class=\"page-shell preview\">"] + after_sections)
+        after_html = "\n".join(['<main class="page-shell preview">'] + after_sections)
         dom_insertions = [
             "hero: preserve the primary CTA and add an eyebrow label",
             "body: insert trust-band modules with internal link reinforcement",
         ]
         if opportunities.ad and "Do not recommend" not in opportunities.ad[0].title:
-            dom_insertions.append("sidebar: add a contextual sponsorship rail away from the CTA")
-        css_diff = "\n".join(
-            [
-                ".hero--expanded { display:grid; gap: 16px; padding: 32px; }",
-                ".trust-band { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }",
-                ".native-ad-rail { border-left: 2px solid rgba(189, 126, 0, 0.45); padding-left: 14px; }",
-                ".cta--primary { background: linear-gradient(135deg, #f1c96b, #bb7e00); color: #161411; }",
-            ]
-        )
+            dom_insertions.append(
+                "sidebar: add a contextual sponsorship rail away from the CTA"
+            )
+        css_diff = ".hero--expanded { display:grid; gap: 16px; padding: 32px; }\n.trust-band { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }\n.native-ad-rail { border-left: 2px solid rgba(189, 126, 0, 0.45); padding-left: 14px; }\n.cta--primary { background: linear-gradient(135deg, #f1c96b, #bb7e00); color: #161411; }"
         budget = {
             "baselineLcpMs": featured.performance_budget.lcp_ms,
             "estimatedLcpMs": featured.performance_budget.lcp_ms + 180,
@@ -749,10 +991,21 @@ class Strategist:
         task_id: str,
         profile: SiteProfile,
         plan: Plan,
-        ingestion_report: Optional[IngestionReport] = None,
+        ingestion_report: IngestionReport | None = None,
     ) -> MetricSnapshot:
-        seo_score = min(100, 62 + len(profile.pages) * 3 + (4 if profile.vertical == SiteClass.content else 0))
-        ad_fit = 35 if profile.vertical == SiteClass.ymyl else 82 if profile.vertical in {SiteClass.content, SiteClass.saas, SiteClass.tool} else 74
+        seo_score = min(
+            100,
+            62
+            + len(profile.pages) * 3
+            + (4 if profile.vertical == SiteClass.content else 0),
+        )
+        ad_fit = (
+            35
+            if profile.vertical == SiteClass.ymyl
+            else 82
+            if profile.vertical in {SiteClass.content, SiteClass.saas, SiteClass.tool}
+            else 74
+        )
         traffic_delta = 8 if plan.risk_score < 70 else 2
         conversion_delta = 4 if plan.risk_score < 70 else 1
         source_status: dict[str, ConnectorStatus] = {}
@@ -786,8 +1039,12 @@ class Strategist:
                         )
                     )
                     if item.status == ConnectorStatus.connected and metrics_complete:
-                        seo_score = min(100, seo_score + min(12, clicks // 50 + impressions // 500))
-                        evidence.append(f"search_console connected clicks={clicks} impressions={impressions}")
+                        seo_score = min(
+                            100, seo_score + min(12, clicks // 50 + impressions // 500)
+                        )
+                        evidence.append(
+                            f"search_console connected clicks={clicks} impressions={impressions}"
+                        )
                 elif item.provider.value == "ga4":
                     external_metrics["ga4"] = item.details
                     metrics_complete = item.details.get("metricsComplete") is True
@@ -807,8 +1064,12 @@ class Strategist:
                     )
                     if item.status == ConnectorStatus.connected and metrics_complete:
                         traffic_delta = min(20, sessions // 300) if sessions > 0 else 0
-                        conversion_delta = min(12, conversions // 5) if conversions > 0 else 0
-                        ad_fit = min(100, ad_fit + (2 if engagement_rate >= 0.65 else 0))
+                        conversion_delta = (
+                            min(12, conversions // 5) if conversions > 0 else 0
+                        )
+                        ad_fit = min(
+                            100, ad_fit + (2 if engagement_rate >= 0.65 else 0)
+                        )
                         evidence.append(
                             f"ga4 connected sessions={sessions} conversions={conversions} engagementRate={engagement_rate}"
                         )
@@ -823,17 +1084,25 @@ class Strategist:
                         "failureCode": item.failure_code,
                         "retryable": bool(item.retryable),
                         "latencyMs": item.latency_ms,
-                        "estimatedRevenueDaily": float(item.details.get("estimatedRevenueDaily", 0) or 0),
+                        "estimatedRevenueDaily": float(
+                            item.details.get("estimatedRevenueDaily", 0) or 0
+                        ),
                         "rpm": float(item.details.get("rpm", 0) or 0),
                         "fillRate": float(item.details.get("fillRate", 0) or 0),
-                        "impressions": int(float(item.details.get("impressions", 0) or 0)),
+                        "impressions": int(
+                            float(item.details.get("impressions", 0) or 0)
+                        ),
                         "metricsComplete": metrics_complete,
-                        "missingMetricFields": list(item.details.get("missingMetricFields") or []),
+                        "missingMetricFields": list(
+                            item.details.get("missingMetricFields") or []
+                        ),
                         "providerRef": item.details.get("providerRef"),
                         "inventoryStatus": item.details.get("inventoryStatus"),
                         "raw": item.details,
                     }
-                    revenue_daily = float(item.details.get("estimatedRevenueDaily", 0) or 0)
+                    revenue_daily = float(
+                        item.details.get("estimatedRevenueDaily", 0) or 0
+                    )
                     fill_rate = float(item.details.get("fillRate", 0) or 0)
                     rpm = float(item.details.get("rpm", 0) or 0)
                     impressions = int(float(item.details.get("impressions", 0) or 0))
@@ -854,15 +1123,27 @@ class Strategist:
                             tertiary_metric=(
                                 f"RPM {rpm:.2f} · Impressions {impressions}"
                                 if metrics_complete
-                                else ", ".join(item.details.get("missingMetricFields") or [])
+                                else ", ".join(
+                                    item.details.get("missingMetricFields") or []
+                                )
                             ),
                             auth_source=item.auth_source,
                             fallback_reason=item.fallback_reason,
                         )
                     )
                     if item.status == ConnectorStatus.connected and metrics_complete:
-                        ad_fit = min(100, ad_fit + min(8, int(revenue_daily // 12) + (1 if fill_rate >= 0.6 else 0)))
-                        conversion_delta = max(conversion_delta, min(10, int(revenue_daily // 15) + 1))
+                        ad_fit = min(
+                            100,
+                            ad_fit
+                            + min(
+                                8,
+                                int(revenue_daily // 12)
+                                + (1 if fill_rate >= 0.6 else 0),
+                            ),
+                        )
+                        conversion_delta = max(
+                            conversion_delta, min(10, int(revenue_daily // 15) + 1)
+                        )
                         evidence.append(
                             f"ad_network connected revenueDaily={revenue_daily} rpm={rpm} fillRate={fill_rate} impressions={impressions}"
                         )
@@ -873,7 +1154,11 @@ class Strategist:
                 "ad_network": ConnectorStatus.synthetic,
             }
             external_metrics = {
-                "searchConsole": {"clicks": 120, "impressions": 980, "queryThemes": [profile.name.lower()]},
+                "searchConsole": {
+                    "clicks": 120,
+                    "impressions": 980,
+                    "queryThemes": [profile.name.lower()],
+                },
                 "ga4": {"sessions": 3400, "conversions": 42, "engagementRate": 0.71},
                 "adNetwork": {
                     "status": ConnectorStatus.synthetic.value,
@@ -935,12 +1220,30 @@ class Strategist:
             evidence=evidence,
         )
 
-    def build_rollback(self, deployment: DeploymentRecord, plan: Plan) -> RollbackBundle:
+    def build_rollback(
+        self, deployment: DeploymentRecord, plan: Plan
+    ) -> RollbackBundle:
         commands = {
-            DeploymentMode.github_pr: ["git revert HEAD", "open revert PR", "restore generated preview snapshot"],
-            DeploymentMode.cms_draft: ["restore previous CMS draft", "rebuild draft cache", "republish previous version"],
-            DeploymentMode.universal_script: ["disable injected script", "restore previous injection manifest", "purge script cache"],
-            DeploymentMode.static_export: ["swap static bundle", "invalidate edge cache", "revert release artifact"],
+            DeploymentMode.github_pr: [
+                "git revert HEAD",
+                "open revert PR",
+                "restore generated preview snapshot",
+            ],
+            DeploymentMode.cms_draft: [
+                "restore previous CMS draft",
+                "rebuild draft cache",
+                "republish previous version",
+            ],
+            DeploymentMode.universal_script: [
+                "disable injected script",
+                "restore previous injection manifest",
+                "purge script cache",
+            ],
+            DeploymentMode.static_export: [
+                "swap static bundle",
+                "invalidate edge cache",
+                "revert release artifact",
+            ],
         }[deployment.mode]
         return RollbackBundle(
             rollback_id=new_id("rollback"),
@@ -963,15 +1266,23 @@ class Coordinator:
         self,
         task_id: str,
         intake: SiteIntake,
-        site_id: Optional[str] = None,
-        ingestion_report: Optional[IngestionReport] = None,
-        connections: Optional[list[ProjectConnection]] = None,
+        site_id: str | None = None,
+        ingestion_report: IngestionReport | None = None,
+        connections: list[ProjectConnection] | None = None,
     ) -> WorkflowBundle:
         classification = self.sniffer.classify(intake)
-        profile = self.strategist.build_profile(intake, classification, site_id=site_id, ingestion_report=ingestion_report)
-        market_evidence = list(ingestion_report.evidence) if ingestion_report is not None else []
-        opportunities = self.query.discover(classification, profile.pages, intake, market_evidence=market_evidence)
-        plan, ux_review = self.strategist.plan(intake, profile, opportunities, self.registry)
+        profile = self.strategist.build_profile(
+            intake, classification, site_id=site_id, ingestion_report=ingestion_report
+        )
+        market_evidence = (
+            list(ingestion_report.evidence) if ingestion_report is not None else []
+        )
+        opportunities = self.query.discover(
+            classification, profile.pages, intake, market_evidence=market_evidence
+        )
+        plan, ux_review = self.strategist.plan(
+            intake, profile, opportunities, self.registry
+        )
         preview = self.strategist.build_preview(profile, plan, opportunities)
         approval = ApprovalRequest(
             approval_id=new_id("approval"),
@@ -986,10 +1297,16 @@ class Coordinator:
             risk_summary=f"{plan.risk_score} risk score with {len(plan.steps)} planned steps.",
             decision_hint="Preview is ready. Approve manually if the write path must proceed.",
         )
-        deployment = self.strategist.build_deployment(task_id, plan, preview, intake, profile, connections or [])
+        deployment = self.strategist.build_deployment(
+            task_id, plan, preview, intake, profile, connections or []
+        )
         metric_snapshot = None
         rollback_bundle = None
-        recommendation = "Auto deploy eligible" if not plan.requires_manual_approval else "Manual approval required"
+        recommendation = (
+            "Auto deploy eligible"
+            if not plan.requires_manual_approval
+            else "Manual approval required"
+        )
         project = ProjectSummary(
             project_id=profile.site_id,
             name=profile.name,
@@ -1025,7 +1342,11 @@ class Coordinator:
             rollback_bundle=rollback_bundle,
         )
 
-    def build_regression_report(self, samples: list["RegressionSample"], connector_status: dict[str, ConnectionHealth] | None = None) -> RegressionReport:
+    def build_regression_report(
+        self,
+        samples: list[RegressionSample],
+        connector_status: dict[str, ConnectionHealth] | None = None,
+    ) -> RegressionReport:
         sample_set = samples
         cases: list[RegressionCaseResult] = []
         seo_preview_count = 0
@@ -1037,13 +1358,27 @@ class Coordinator:
         for sample in sample_set:
             intake = sample.intake
             classification = self.sniffer.classify(intake)
-            profile = self.strategist.build_profile(intake, classification, site_id=sample.sample_id)
-            opportunities = self.query.discover(classification, profile.pages, intake, market_evidence=[])
-            plan, _ = self.strategist.plan(intake, profile, opportunities, self.registry)
+            profile = self.strategist.build_profile(
+                intake, classification, site_id=sample.sample_id
+            )
+            opportunities = self.query.discover(
+                classification, profile.pages, intake, market_evidence=[]
+            )
+            plan, _ = self.strategist.plan(
+                intake, profile, opportunities, self.registry
+            )
             ad_opportunity = opportunities.ad[0] if opportunities.ad else None
-            ad_allowed = bool(ad_opportunity and "Do not recommend" not in ad_opportunity.title)
+            ad_allowed = bool(
+                ad_opportunity and "Do not recommend" not in ad_opportunity.title
+            )
             seo_preview_ready = bool(profile.pages and opportunities.seo and plan.steps)
-            risk_band = "high" if plan.risk_score >= 70 else "medium" if plan.risk_score >= 40 else "low"
+            risk_band = (
+                "high"
+                if plan.risk_score >= 70
+                else "medium"
+                if plan.risk_score >= 40
+                else "low"
+            )
             if seo_preview_ready:
                 seo_preview_count += 1
             if ad_opportunity:
@@ -1070,7 +1405,9 @@ class Coordinator:
                     deployment_mode=plan.deployment_mode,
                     connection_health=health,
                     seo_preview_ready=seo_preview_ready,
-                    ad_recommendation=ad_opportunity.title if ad_opportunity else "No ad recommendation generated",
+                    ad_recommendation=ad_opportunity.title
+                    if ad_opportunity
+                    else "No ad recommendation generated",
                     ad_allowed=ad_allowed,
                     passed=passed,
                     notes=[

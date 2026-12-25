@@ -21,9 +21,7 @@ async def test_coordinator_injects_research_datasets_before_query_agent(monkeypa
                 {"topic": "ai search optimization", "growth": 70, "source": "test"}
             ],
             "competitor_data": {
-                "competitor.example": {
-                    "keyword_positions": {"seo audit template": 4}
-                }
+                "competitor.example": {"keyword_positions": {"seo audit template": 4}}
             },
         }
 
@@ -66,12 +64,12 @@ def test_coordinator_normalizes_dataforseo_payload_shapes():
             {"domain": "competitor.example", "keyword_positions": {"seo audit": 5}}
         ],
     }
-    trend_payload = {
-        "topics": [{"topic": "ai seo", "growth": 60}]
-    }
+    trend_payload = {"topics": [{"topic": "ai seo", "growth": 60}]}
 
     assert coordinator._normalize_keyword_research(keyword_payload) == {
-        "keywords": [{"keyword": "seo checklist", "search_volume": 1200, "difficulty": 20}],
+        "keywords": [
+            {"keyword": "seo checklist", "search_volume": 1200, "difficulty": 20}
+        ],
         "source": "dataforseo",
     }
     assert coordinator._normalize_trending_topics(trend_payload) == [
@@ -86,7 +84,9 @@ def test_coordinator_normalizes_dataforseo_payload_shapes():
 
 
 @pytest.mark.asyncio
-async def test_coordinator_runs_strategist_after_query_opportunities_are_available(monkeypatch):
+async def test_coordinator_runs_strategist_after_query_opportunities_are_available(
+    monkeypatch,
+):
     async def fake_collect(self, context):
         return {
             "keyword_research": {

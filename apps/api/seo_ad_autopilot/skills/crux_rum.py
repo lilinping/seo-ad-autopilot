@@ -7,20 +7,18 @@ P1 缺口补全:
 
 from __future__ import annotations
 
-import json
 import time
-from typing import Any
+from typing import Any, ClassVar
 
 from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
 
-
 # ── CWV 评分阈值 (Google 官方 2024+ 标准) ──────────────────────────────────
 CWV_THRESHOLDS = {
-    "lcp": {"good": 2500,  "needs_improvement": 4000},   # ms
-    "inp": {"good": 200,   "needs_improvement": 500},    # ms
-    "cls": {"good": 0.1,   "needs_improvement": 0.25},   # score
-    "fcp": {"good": 1800,  "needs_improvement": 3000},   # ms
-    "ttfb":{"good": 800,   "needs_improvement": 1800},   # ms
+    "lcp": {"good": 2500, "needs_improvement": 4000},  # ms
+    "inp": {"good": 200, "needs_improvement": 500},  # ms
+    "cls": {"good": 0.1, "needs_improvement": 0.25},  # score
+    "fcp": {"good": 1800, "needs_improvement": 3000},  # ms
+    "ttfb": {"good": 800, "needs_improvement": 1800},  # ms
 }
 
 
@@ -39,6 +37,7 @@ def _cwv_label(metric: str, value: float) -> str:
 # 1. CrUXCollectorSkill
 # ═══════════════════════════════════════════════════════════════════
 
+
 class CrUXCollectorSkill(Skill):
     """从 Google CrUX API 采集真实用户 Core Web Vitals 数据.
 
@@ -49,10 +48,10 @@ class CrUXCollectorSkill(Skill):
     """
 
     # 部署阻断阈值 (比 Google "needs improvement" 稍宽松)
-    DEPLOY_BLOCK_THRESHOLDS = {
-        "lcp":  4500,   # ms  → 超过此值阻断部署
-        "inp":  600,    # ms
-        "cls":  0.30,   # score
+    DEPLOY_BLOCK_THRESHOLDS: ClassVar[dict[str, float]] = {
+        "lcp": 4500,  # ms  → 超过此值阻断部署
+        "inp": 600,  # ms
+        "cls": 0.30,  # score
     }
 
     @property
@@ -77,13 +76,15 @@ class CrUXCollectorSkill(Skill):
         return SkillRiskLevel.READ_ONLY
 
     def execute(self, skill_input: SkillInput) -> SkillOutput:
-        t0     = time.time()
+        t0 = time.time()
         params = skill_input.params
-        ctx    = skill_input.context
+        ctx = skill_input.context
 
-        url           = params.get("url", "")
-        form_factor   = params.get("form_factor", "PHONE")   # PHONE | DESKTOP | ALL_FORM_FACTORS
-        prev_snapshot = params.get("prev_snapshot", {})       # {metric: p75_value}
+        url = params.get("url", "")
+        form_factor = params.get(
+            "form_factor", "PHONE"
+        )  # PHONE | DESKTOP | ALL_FORM_FACTORS
+        prev_snapshot = params.get("prev_snapshot", {})  # {metric: p75_value}
         block_on_poor = params.get("block_deploy_on_poor", True)
 
         if not url:
@@ -100,21 +101,23 @@ class CrUXCollectorSkill(Skill):
             return self._create_output(
                 success=True,
                 result={
-                    "url":         url,
+                    "url": url,
                     "form_factor": form_factor,
-                    "status":      "data_unavailable",
-                    "message":     "CrUX data not in context. Trigger CrUX API fetch first.",
+                    "status": "data_unavailable",
+                    "message": "CrUX data not in context. Trigger CrUX API fetch first.",
                     "api_spec": {
                         "endpoint": "https://chromeuxreport.googleapis.com/v1/records:queryRecord",
-                        "method":   "POST",
+                        "method": "POST",
                         "body": {
-                            "url":        url,
+                            "url": url,
                             "formFactor": form_factor,
-                            "metrics": ["largest_contentful_paint",
-                                        "interaction_to_next_paint",
-                                        "cumulative_layout_shift",
-                                        "first_contentful_paint",
-                                        "experimental_time_to_first_byte"],
+                            "metrics": [
+                                "largest_contentful_paint",
+                                "interaction_to_next_paint",
+                                "cumulative_layout_shift",
+                                "first_contentful_paint",
+                                "experimental_time_to_first_byte",
+                            ],
                         },
                         "auth": "API_KEY query param",
                     },
@@ -124,10 +127,10 @@ class CrUXCollectorSkill(Skill):
 
         # ── Parse CrUX API response ──────────────────────────────────────
         metric_map = {
-            "largest_contentful_paint":    "lcp",
-            "interaction_to_next_paint":   "inp",
-            "cumulative_layout_shift":     "cls",
-            "first_contentful_paint":      "fcp",
+            "largest_contentful_paint": "lcp",
+            "interaction_to_next_paint": "inp",
+            "cumulative_layout_shift": "cls",
+            "first_contentful_paint": "fcp",
             "experimental_time_to_first_byte": "ttfb",
         }
 
@@ -148,39 +151,47 @@ class CrUXCollectorSkill(Skill):
             good_pct = ni_pct = poor_pct = 0.0
             if len(hist) >= 3:
                 good_pct = hist[0].get("density", 0) * 100
-                ni_pct   = hist[1].get("density", 0) * 100
+                ni_pct = hist[1].get("density", 0) * 100
                 poor_pct = hist[2].get("density", 0) * 100
 
-            label   = _cwv_label(short, p75) if p75 is not None else "unknown"
+            label = _cwv_label(short, p75) if p75 is not None else "unknown"
             prev_p75 = prev_snapshot.get(short)
-            delta    = round(p75 - prev_p75, 3) if (p75 is not None and prev_p75 is not None) else None
-            trend    = (
-                "improving" if delta is not None and (
-                    delta < 0 if short != "cls" else delta < 0
-                ) else
-                "degrading" if delta is not None else
-                "unknown"
+            delta = (
+                round(p75 - prev_p75, 3)
+                if (p75 is not None and prev_p75 is not None)
+                else None
+            )
+            trend = (
+                "improving"
+                if delta is not None and (delta < 0)
+                else "degrading"
+                if delta is not None
+                else "unknown"
             )
 
             metrics[short] = {
-                "p75":       p75,
-                "label":     label,
-                "good_pct":  round(good_pct, 1),
-                "ni_pct":    round(ni_pct, 1),
-                "poor_pct":  round(poor_pct, 1),
-                "prev_p75":  prev_p75,
-                "delta":     delta,
-                "trend":     trend,
+                "p75": p75,
+                "label": label,
+                "good_pct": round(good_pct, 1),
+                "ni_pct": round(ni_pct, 1),
+                "poor_pct": round(poor_pct, 1),
+                "prev_p75": prev_p75,
+                "delta": delta,
+                "trend": trend,
                 "threshold": CWV_THRESHOLDS.get(short),
             }
 
             # Deploy blocker check
             block_thresh = self.DEPLOY_BLOCK_THRESHOLDS.get(short)
-            if block_thresh and p75 is not None and block_on_poor:
-                if p75 > block_thresh:
-                    blockers.append(
-                        f"{short.upper()} p75={p75} exceeds deploy limit {block_thresh}"
-                    )
+            if (
+                block_thresh
+                and p75 is not None
+                and block_on_poor
+                and p75 > block_thresh
+            ):
+                blockers.append(
+                    f"{short.upper()} p75={p75} exceeds deploy limit {block_thresh}"
+                )
 
             if label == "poor":
                 warnings.append(
@@ -192,54 +203,62 @@ class CrUXCollectorSkill(Skill):
         core = ["lcp", "inp", "cls"]
         core_labels = [metrics[m]["label"] for m in core if m in metrics]
         overall = (
-            "good"             if all(l == "good"             for l in core_labels) else
-            "needs_improvement"if all(l != "poor"             for l in core_labels) else
-            "poor"
+            "good"
+            if all(l == "good" for l in core_labels)
+            else "needs_improvement"
+            if all(l != "poor" for l in core_labels)
+            else "poor"
         )
 
         # ── Improvement recommendations ──────────────────────────────────
         recs: list[dict] = []
         if "lcp" in metrics and metrics["lcp"]["label"] != "good":
-            recs.append({
-                "metric": "LCP",
-                "actions": [
-                    "Preload the LCP image resource with <link rel=preload>",
-                    "Use a CDN for images; convert to WebP/AVIF format",
-                    "Eliminate render-blocking resources (unused CSS/JS)",
-                    "Check server response time (TTFB); use edge caching",
-                ],
-            })
+            recs.append(
+                {
+                    "metric": "LCP",
+                    "actions": [
+                        "Preload the LCP image resource with <link rel=preload>",
+                        "Use a CDN for images; convert to WebP/AVIF format",
+                        "Eliminate render-blocking resources (unused CSS/JS)",
+                        "Check server response time (TTFB); use edge caching",
+                    ],
+                }
+            )
         if "inp" in metrics and metrics["inp"]["label"] != "good":
-            recs.append({
-                "metric": "INP",
-                "actions": [
-                    "Minimize long JavaScript tasks (>50ms) — use code splitting",
-                    "Yield to main thread with scheduler.yield() or setTimeout(0)",
-                    "Remove or defer third-party scripts (ads, analytics, chat widgets)",
-                    "Use web workers for CPU-intensive computations",
-                ],
-            })
+            recs.append(
+                {
+                    "metric": "INP",
+                    "actions": [
+                        "Minimize long JavaScript tasks (>50ms) — use code splitting",
+                        "Yield to main thread with scheduler.yield() or setTimeout(0)",
+                        "Remove or defer third-party scripts (ads, analytics, chat widgets)",
+                        "Use web workers for CPU-intensive computations",
+                    ],
+                }
+            )
         if "cls" in metrics and metrics["cls"]["label"] != "good":
-            recs.append({
-                "metric": "CLS",
-                "actions": [
-                    "Add explicit width/height to all images and video elements",
-                    "Reserve space for ads with min-height CSS before they load",
-                    "Avoid dynamically injecting content above existing content",
-                    "Use font-display: optional or swap with font preloading",
-                ],
-            })
+            recs.append(
+                {
+                    "metric": "CLS",
+                    "actions": [
+                        "Add explicit width/height to all images and video elements",
+                        "Reserve space for ads with min-height CSS before they load",
+                        "Avoid dynamically injecting content above existing content",
+                        "Use font-display: optional or swap with font preloading",
+                    ],
+                }
+            )
 
         ms = int((time.time() - t0) * 1000)
         return self._create_output(
             success=True,
             result={
-                "url":           url,
-                "form_factor":   form_factor,
-                "overall_cwv":   overall,
-                "metrics":       metrics,
+                "url": url,
+                "form_factor": form_factor,
+                "overall_cwv": overall,
+                "metrics": metrics,
                 "deploy_blockers": blockers,
-                "warnings":      warnings,
+                "warnings": warnings,
                 "recommendations": recs,
                 "snapshot_date": time.strftime("%Y-%m-%d", time.gmtime()),
                 "deploy_allowed": len(blockers) == 0,
@@ -256,6 +275,7 @@ class CrUXCollectorSkill(Skill):
 # 2. RUMSnippetInjectorSkill
 # ═══════════════════════════════════════════════════════════════════
 
+
 class RUMSnippetInjectorSkill(Skill):
     """生成轻量 RUM (Real User Monitoring) 代码片段, 通过 web-vitals.js 采集真实 CWV.
 
@@ -266,7 +286,9 @@ class RUMSnippetInjectorSkill(Skill):
     - 部署方式: Script 注入 / CMS 插件 / GTM 自定义 HTML
     """
 
-    WEB_VITALS_CDN = "https://unpkg.com/web-vitals@4/dist/web-vitals.attribution.iife.min.js"
+    WEB_VITALS_CDN = (
+        "https://unpkg.com/web-vitals@4/dist/web-vitals.attribution.iife.min.js"
+    )
 
     @property
     def name(self) -> str:
@@ -290,14 +312,14 @@ class RUMSnippetInjectorSkill(Skill):
         return SkillRiskLevel.LOW
 
     def execute(self, skill_input: SkillInput) -> SkillOutput:
-        t0     = time.time()
+        t0 = time.time()
         params = skill_input.params
 
-        endpoint    = params.get("endpoint", "")        # custom POST endpoint
-        ga4_id      = params.get("ga4_measurement_id", "")
-        sample_rate = params.get("sample_rate", 1.0)    # 0–1
-        debug_mode  = params.get("debug_mode", False)
-        site_id     = params.get("site_id", "site")
+        endpoint = params.get("endpoint", "")  # custom POST endpoint
+        ga4_id = params.get("ga4_measurement_id", "")
+        sample_rate = params.get("sample_rate", 1.0)  # 0–1
+        debug_mode = params.get("debug_mode", False)
+        site_id = params.get("site_id", "site")
 
         # ── Choose reporter function ─────────────────────────────────────
         if ga4_id:
@@ -309,12 +331,12 @@ class RUMSnippetInjectorSkill(Skill):
 
         # ── Core snippet ─────────────────────────────────────────────────
         sample_guard = (
-            f"if (Math.random() > {sample_rate}) return;"
-            if sample_rate < 1.0 else ""
+            f"if (Math.random() > {sample_rate}) return;" if sample_rate < 1.0 else ""
         )
         debug_line = (
             "console.log('[RUM]', metric.name, metric.value, metric);"
-            if debug_mode else ""
+            if debug_mode
+            else ""
         )
 
         snippet = f"""<!-- SEO-AD AutoPilot: Real User Monitoring (web-vitals v4) -->
@@ -346,7 +368,9 @@ class RUMSnippetInjectorSkill(Skill):
 </script>"""
 
         # ── GTM version (Custom HTML tag) ─────────────────────────────────
-        gtm_snippet = snippet.replace("<!-- SEO-AD AutoPilot: Real User Monitoring (web-vitals v4) -->\n", "")
+        gtm_snippet = snippet.replace(
+            "<!-- SEO-AD AutoPilot: Real User Monitoring (web-vitals v4) -->\n", ""
+        )
 
         # ── WordPress / PHP include version ──────────────────────────────
         wp_snippet = (
@@ -362,21 +386,25 @@ class RUMSnippetInjectorSkill(Skill):
         return self._create_output(
             success=True,
             result={
-                "snippet":              snippet,
-                "gtm_snippet":          gtm_snippet,
-                "wordpress_snippet":    wp_snippet,
-                "web_vitals_cdn":       self.WEB_VITALS_CDN,
-                "metrics_tracked":      ["LCP", "INP", "CLS", "FCP", "TTFB"],
-                "sample_rate":          sample_rate,
-                "reporter_type":        "ga4" if ga4_id else "endpoint" if endpoint else "console",
+                "snippet": snippet,
+                "gtm_snippet": gtm_snippet,
+                "wordpress_snippet": wp_snippet,
+                "web_vitals_cdn": self.WEB_VITALS_CDN,
+                "metrics_tracked": ["LCP", "INP", "CLS", "FCP", "TTFB"],
+                "sample_rate": sample_rate,
+                "reporter_type": "ga4"
+                if ga4_id
+                else "endpoint"
+                if endpoint
+                else "console",
                 "deployment_options": [
                     "Script injection via Universal Script (SEO-AD AutoPilot)",
                     "GTM Custom HTML tag (paste gtm_snippet)",
                     "WordPress functions.php (paste wordpress_snippet)",
                     "Direct <head> paste",
                 ],
-                "size_estimate_bytes":  len(snippet.encode()),
-                "performance_impact":   "Negligible — async load, < 3KB gzip",
+                "size_estimate_bytes": len(snippet.encode()),
+                "performance_impact": "Negligible — async load, < 3KB gzip",
             },
             execution_time_ms=ms,
         )

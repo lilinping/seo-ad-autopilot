@@ -4,14 +4,13 @@ from apps.api.seo_ad_autopilot.models import (
     ApprovalDecisionRequest,
     ApprovalStatus,
     ProjectCreateRequest,
-    WorkspaceBillingPolicyUpdateRequest,
-    WorkspaceBillingSettlementExecutionRequest,
     RollbackActionRequest,
     SiteIntake,
+    WorkspaceBillingPolicyUpdateRequest,
+    WorkspaceBillingSettlementExecutionRequest,
 )
 from apps.api.seo_ad_autopilot.service import WorkflowService
-from apps.api.seo_ad_autopilot.skill_registry import get_skill_registry
-from apps.api.seo_ad_autopilot.skill_registry import SkillRegistry
+from apps.api.seo_ad_autopilot.skill_registry import SkillRegistry, get_skill_registry
 
 
 def test_coordinator_builds_preview_bundle() -> None:
@@ -22,7 +21,9 @@ def test_coordinator_builds_preview_bundle() -> None:
         brand_whitelist=["Northstar"],
         keywords=["editorial", "insights"],
     )
-    bundle = Coordinator(get_skill_registry()).run("task_001", intake, site_id="site_001")
+    bundle = Coordinator(get_skill_registry()).run(
+        "task_001", intake, site_id="site_001"
+    )
 
     assert bundle.project.project_id == "site_001"
     assert bundle.task.status.value == "awaiting_approval"
@@ -30,7 +31,10 @@ def test_coordinator_builds_preview_bundle() -> None:
     assert bundle.deployment.status == "failed"
     assert bundle.deployment.failure_code == "CONFIG_MISSING_GITHUB"
     assert bundle.deployment.rollback_ready is True
-    assert bundle.preview.performance_budget["estimatedLcpMs"] > bundle.preview.performance_budget["baselineLcpMs"]
+    assert (
+        bundle.preview.performance_budget["estimatedLcpMs"]
+        > bundle.preview.performance_budget["baselineLcpMs"]
+    )
     assert bundle.approval_request.decision_hint
 
 
@@ -41,7 +45,9 @@ def test_high_risk_site_rejects_ads_and_blocks_auto_deploy() -> None:
         cms_name="drupal",
         keywords=["medical guidance", "patient resources"],
     )
-    bundle = Coordinator(get_skill_registry()).run("task_002", intake, site_id="site_002")
+    bundle = Coordinator(get_skill_registry()).run(
+        "task_002", intake, site_id="site_002"
+    )
 
     assert bundle.opportunity_set.ad[0].title == "Do not recommend ads"
     assert bundle.plan.risk_score >= 80
@@ -74,23 +80,31 @@ def test_service_approval_promotes_and_rolls_back(isolated_service) -> None:
 
     approved = service.approve_task(
         bundle.task.task_id,
-        ApprovalDecisionRequest(decision=ApprovalStatus.approved, actor="test", note="release"),
+        ApprovalDecisionRequest(
+            decision=ApprovalStatus.approved, actor="test", note="release"
+        ),
     )
 
     assert approved.task.approval_status == ApprovalStatus.approved
     assert approved.deployment is not None
     assert approved.deployment.status == "deployed"
 
-    rolled_back = service.rollback_task(bundle.task.task_id, RollbackActionRequest(actor="test", reason="cleanup"))
+    rolled_back = service.rollback_task(
+        bundle.task.task_id, RollbackActionRequest(actor="test", reason="cleanup")
+    )
     assert rolled_back.rollback_bundle is not None
     assert rolled_back.rollback_bundle.commands
 
 
-def test_strict_mode_blocks_deploy_without_real_market_sources(tmp_path, monkeypatch) -> None:
+def test_strict_mode_blocks_deploy_without_real_market_sources(
+    tmp_path, monkeypatch
+) -> None:
     db_path = tmp_path / "strict.db"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path}")
     monkeypatch.setenv("SEO_AD_BOT_STRICT_PROVIDERS", "true")
-    monkeypatch.setenv("SEO_AD_BOT_SKILL_REGISTRY_PATH", "packages/skill-registry/registry.json")
+    monkeypatch.setenv(
+        "SEO_AD_BOT_SKILL_REGISTRY_PATH", "packages/skill-registry/registry.json"
+    )
     settings = Settings()
     registry = SkillRegistry.load(settings.skill_registry_path)
     service = WorkflowService(settings=settings, registry=registry)
@@ -122,14 +136,21 @@ def test_strict_mode_blocks_deploy_without_real_market_sources(tmp_path, monkeyp
     assert approved.deployment is not None
     assert approved.deployment.status in {"failed", "blocked", "scheduled"}
     if approved.deployment.status == "failed":
-        assert approved.deployment.failure_code in {"STRICT_PROVIDER_BLOCKED", "PATCH_VERIFICATION_FAILED"}
+        assert approved.deployment.failure_code in {
+            "STRICT_PROVIDER_BLOCKED",
+            "PATCH_VERIFICATION_FAILED",
+        }
 
 
-def test_strict_mode_blocks_manual_settlement_without_real_ad_provider(tmp_path, monkeypatch) -> None:
+def test_strict_mode_blocks_manual_settlement_without_real_ad_provider(
+    tmp_path, monkeypatch
+) -> None:
     db_path = tmp_path / "strict-settlement.db"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path}")
     monkeypatch.setenv("SEO_AD_BOT_STRICT_PROVIDERS", "true")
-    monkeypatch.setenv("SEO_AD_BOT_SKILL_REGISTRY_PATH", "packages/skill-registry/registry.json")
+    monkeypatch.setenv(
+        "SEO_AD_BOT_SKILL_REGISTRY_PATH", "packages/skill-registry/registry.json"
+    )
     settings = Settings()
     registry = SkillRegistry.load(settings.skill_registry_path)
     service = WorkflowService(settings=settings, registry=registry)

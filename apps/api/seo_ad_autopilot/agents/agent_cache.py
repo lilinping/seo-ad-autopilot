@@ -30,37 +30,49 @@ import logging
 import os
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
 
+_REDIS_ERRORS = (OSError, RuntimeError, ValueError, TypeError)
+try:
+    from redis.exceptions import RedisError
+except ImportError:
+    # The optional Redis client is unavailable. _conn reports RuntimeError.
+    pass
+else:
+    _REDIS_ERRORS += (RedisError,)
+
+
 # ── 默认 TTL 配置表（按 Agent 类型）──────────────────────────────────────────
 _DEFAULT_TTL: dict[str, int] = {
-    "sniffer":            3600,   # 1h  — 技术健康度
-    "query":              7200,   # 2h  — 关键词机会
-    "strategist":         7200,   # 2h  — 策略分析
-    "ux_reviewer":        3600,   # 1h  — UX 审查
-    "aio_optimizer":      3600,   # 1h  — AIO 优化
-    "geo":                3600,   # 1h  — GEO 分析
-    "rank_tracker":       1800,   # 30m — 排名追踪（数据变化快）
+    "sniffer": 3600,  # 1h  — 技术健康度
+    "query": 7200,  # 2h  — 关键词机会
+    "strategist": 7200,  # 2h  — 策略分析
+    "ux_reviewer": 3600,  # 1h  — UX 审查
+    "aio_optimizer": 3600,  # 1h  — AIO 优化
+    "geo": 3600,  # 1h  — GEO 分析
+    "rank_tracker": 1800,  # 30m — 排名追踪（数据变化快）
     "competitor_analyst": 14400,  # 4h  — 竞品分析
-    "policy_guard":       86400,  # 24h — 合规检查（规则稳定）
-    "coordinator":        1800,   # 30m — 协调器
-    "_default":           3600,
+    "policy_guard": 86400,  # 24h — 合规检查（规则稳定）
+    "coordinator": 1800,  # 30m — 协调器
+    "_default": 3600,
 }
 
 
-def _make_key(url: str, agent: str, extra: Optional[dict] = None) -> str:
+def _make_key(url: str, agent: str, extra: dict | None = None) -> str:
     """生成稳定缓存键 agt_cache:{agent}:{sha256[:16]}"""
     payload = json.dumps(
         {"url": url, "agent": agent, **(extra or {})},
-        sort_keys=True, ensure_ascii=False,
+        sort_keys=True,
+        ensure_ascii=False,
     )
     digest = hashlib.sha256(payload.encode()).hexdigest()[:16]
     return f"agt_cache:{agent}:{digest}"
 
 
 # ── 内存后端 ─────────────────────────────────────────────────────────────────
+
 
 @dataclass
 class _Slot:
@@ -75,7 +87,7 @@ class _MemoryBackend:
         self._store: dict[str, _Slot] = {}
         self._lock = asyncio.Lock()
 
-    async def get(self, key: str) -> Optional[Any]:
+    async def get(self, key: str) -> Any | None:
         async with self._lock:
             slot = self._store.get(key)
             if slot is None:
@@ -90,6 +102,7 @@ class _MemoryBackend:
             self._store[key] = _Slot(data=data, expires_at=time.time() + ttl)
             # 概率性清理过期条目（20% 触发）
             import random
+
             if random.random() < 0.20:
                 now = time.time()
                 stale = [k for k, v in self._store.items() if now > v.expires_at]
@@ -113,6 +126,7 @@ class _MemoryBackend:
 
 # ── Redis 后端 ────────────────────────────────────────────────────────────────
 
+
 class _RedisBackend:
     """生产级 Redis 后端（依赖 redis[asyncio]）。"""
 
@@ -124,6 +138,7 @@ class _RedisBackend:
         if self._client is None:
             try:
                 import redis.asyncio as aio  # type: ignore
+
                 self._client = await aio.from_url(
                     self._url,
                     encoding="utf-8",
@@ -134,25 +149,27 @@ class _RedisBackend:
                 raise RuntimeError("请安装: pip install 'redis[asyncio]'") from exc
         return self._client
 
-    async def get(self, key: str) -> Optional[Any]:
+    async def get(self, key: str) -> Any | None:
         try:
             raw = await (await self._conn()).get(key)
             return json.loads(raw) if raw else None
-        except Exception as exc:
-            logger.warning("AgentCache Redis GET: %s", exc)
+        except _REDIS_ERRORS as exc:
+            logger.warning("AgentCache Redis GET: %s", type(exc).__name__)
             return None
 
     async def set(self, key: str, data: Any, ttl: int) -> None:
         try:
-            await (await self._conn()).setex(key, ttl, json.dumps(data, ensure_ascii=False))
-        except Exception as exc:
-            logger.warning("AgentCache Redis SET: %s", exc)
+            await (await self._conn()).setex(
+                key, ttl, json.dumps(data, ensure_ascii=False)
+            )
+        except _REDIS_ERRORS as exc:
+            logger.warning("AgentCache Redis SET: %s", type(exc).__name__)
 
     async def delete(self, key: str) -> None:
         try:
             await (await self._conn()).delete(key)
-        except Exception as exc:
-            logger.warning("AgentCache Redis DEL: %s", exc)
+        except _REDIS_ERRORS as exc:
+            logger.warning("AgentCache Redis DEL: %s", type(exc).__name__)
 
     async def clear_all(self) -> int:
         try:
@@ -161,12 +178,13 @@ class _RedisBackend:
             if keys:
                 await client.delete(*keys)
             return len(keys)
-        except Exception as exc:
-            logger.warning("AgentCache Redis CLEAR: %s", exc)
+        except _REDIS_ERRORS as exc:
+            logger.warning("AgentCache Redis CLEAR: %s", type(exc).__name__)
             return 0
 
 
 # ── 统计 ──────────────────────────────────────────────────────────────────────
+
 
 @dataclass
 class CacheStats:
@@ -182,15 +200,16 @@ class CacheStats:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "hits":       self.hits,
-            "misses":     self.misses,
-            "sets":       self.sets,
-            "evictions":  self.evictions,
-            "hit_rate":   self.hit_rate,
+            "hits": self.hits,
+            "misses": self.misses,
+            "sets": self.sets,
+            "evictions": self.evictions,
+            "hit_rate": self.hit_rate,
         }
 
 
 # ── 门面类 ────────────────────────────────────────────────────────────────────
+
 
 class AgentCache:
     """Agent 结果缓存门面。
@@ -204,8 +223,8 @@ class AgentCache:
 
     def __init__(
         self,
-        redis_url: Optional[str] = None,
-        default_ttl: Optional[int] = None,
+        redis_url: str | None = None,
+        default_ttl: int | None = None,
         enabled: bool = True,
     ) -> None:
         self._enabled = enabled
@@ -224,8 +243,8 @@ class AgentCache:
         self,
         url: str,
         agent: str,
-        extra: Optional[dict] = None,
-    ) -> Optional[Any]:
+        extra: dict | None = None,
+    ) -> Any | None:
         """查询缓存；未命中返回 None。"""
         if not self._enabled:
             return None
@@ -244,8 +263,8 @@ class AgentCache:
         url: str,
         agent: str,
         data: Any,
-        ttl: Optional[int] = None,
-        extra: Optional[dict] = None,
+        ttl: int | None = None,
+        extra: dict | None = None,
     ) -> None:
         """写入缓存；ttl=None 时使用 _DEFAULT_TTL 表。"""
         if not self._enabled:
@@ -258,8 +277,10 @@ class AgentCache:
         key = _make_key(url, agent, extra)
         try:
             serial = _serialize(data)
-        except Exception as exc:
-            logger.warning("AgentCache: 无法序列化 %s，跳过缓存: %s", agent, exc)
+        except (TypeError, ValueError, RecursionError, OverflowError) as exc:
+            logger.warning(
+                "AgentCache: 无法序列化 %s，跳过缓存: %s", agent, type(exc).__name__
+            )
             return
         await self._bk.set(key, serial, resolved_ttl)
         self._stats.sets += 1
@@ -269,7 +290,7 @@ class AgentCache:
         self,
         url: str,
         agent: str,
-        extra: Optional[dict] = None,
+        extra: dict | None = None,
     ) -> None:
         """手动删除单条缓存。"""
         await self._bk.delete(_make_key(url, agent, extra))
@@ -280,8 +301,8 @@ class AgentCache:
         url: str,
         agent: str,
         fn: Callable,
-        ttl: Optional[int] = None,
-        extra: Optional[dict] = None,
+        ttl: int | None = None,
+        extra: dict | None = None,
     ) -> Any:
         """缓存包装器：先查缓存，未命中则调用 fn() 并写入缓存后返回。
 
@@ -315,6 +336,7 @@ class AgentCache:
 
 # ── 序列化工具 ────────────────────────────────────────────────────────────────
 
+
 def _serialize(obj: Any) -> Any:
     """递归将 AgentOutput / dataclass / Enum 转为 JSON 可序列化结构。"""
     if obj is None or isinstance(obj, (bool, int, float, str)):
@@ -323,23 +345,24 @@ def _serialize(obj: Any) -> Any:
         return obj.to_dict()
     if hasattr(obj, "__dataclass_fields__"):
         import dataclasses
+
         return {k: _serialize(v) for k, v in dataclasses.asdict(obj).items()}
     if isinstance(obj, dict):
         return {k: _serialize(v) for k, v in obj.items()}
     if isinstance(obj, (list, tuple)):
         return [_serialize(i) for i in obj]
-    if hasattr(obj, "value"):   # Enum
+    if hasattr(obj, "value"):  # Enum
         return obj.value
     return str(obj)
 
 
 # ── 全局单例 ──────────────────────────────────────────────────────────────────
 
-_instance: Optional[AgentCache] = None
+_instance: AgentCache | None = None
 
 
 def get_agent_cache(
-    redis_url: Optional[str] = None,
+    redis_url: str | None = None,
     enabled: bool = True,
 ) -> AgentCache:
     """返回全局 AgentCache 单例（首次调用时初始化）。
@@ -352,9 +375,7 @@ def get_agent_cache(
     if _instance is None:
         if not redis_url:
             redis_url = (
-                os.getenv("REDIS_URL")
-                or os.getenv("SEO_AD_BOT_REDIS_URL")
-                or ""
+                os.getenv("REDIS_URL") or os.getenv("SEO_AD_BOT_REDIS_URL") or ""
             )
         _instance = AgentCache(redis_url=redis_url or None, enabled=enabled)
     return _instance

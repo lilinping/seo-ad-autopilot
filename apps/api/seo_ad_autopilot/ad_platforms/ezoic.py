@@ -15,15 +15,15 @@ from .base import (
 
 class EzoicPlatform(AdPlatform):
     """Ezoic - AI-driven ad optimization platform."""
-    
+
     @property
     def name(self) -> str:
         return "Ezoic"
-    
+
     @property
     def platform_type(self) -> AdPlatformType:
         return AdPlatformType.PROGRAMMATIC
-    
+
     @property
     def supported_formats(self) -> list[AdFormat]:
         return [
@@ -33,14 +33,13 @@ class EzoicPlatform(AdPlatform):
             AdFormat.IN_ARTICLE,
             AdFormat.VIDEO,
         ]
-    
+
     def is_suitable_for_site(self, site_profile: dict[str, Any]) -> AdRecommendation:
-        content_type = site_profile.get("content_type", "unknown")
         monthly_visits = site_profile.get("monthly_visits", 0)
-        
+
         confidence = 0.5
         reasons = []
-        
+
         if monthly_visits >= 10000:
             confidence = 0.8
             reasons = [
@@ -54,7 +53,7 @@ class EzoicPlatform(AdPlatform):
             reasons.append("Basic plan available")
         else:
             reasons.append("Higher traffic yields better optimization")
-        
+
         return AdRecommendation(
             platform=self.name,
             platform_type=self.platform_type,
@@ -67,7 +66,7 @@ class EzoicPlatform(AdPlatform):
             ],
             estimated_rpm=8.0 if confidence > 0.5 else None,
         )
-    
+
     def get_integration_code(self, slot: AdSlot) -> str:
         return f"""<div id="ezoic-{slot.selector}" class="ezoic-ad-slot"></div>
 <script>
@@ -76,14 +75,14 @@ class EzoicPlatform(AdPlatform):
   ezoad.async = true;
   document.body.appendChild(ezoad);
 </script>"""
-    
+
     def get_requirements(self) -> list[str]:
         return [
             "Ezoic account",
             "Original content",
             "Compliance with Ezoic policies",
         ]
-    
+
     def get_policy_constraints(self) -> list[str]:
         return [
             "No incentivized clicks",

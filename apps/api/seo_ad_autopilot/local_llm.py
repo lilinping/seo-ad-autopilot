@@ -16,34 +16,37 @@ from __future__ import annotations
 
 import asyncio
 import os
-from typing import Any, Optional
-
+from http.client import HTTPException
+from typing import Any
 
 # ── Provider configuration ────────────────────────────────────────────────────
 
 _PROVIDER_DEFAULTS = {
-    "ollama":    {"base_url": "http://localhost:11434", "env_key": "OLLAMA_BASE_URL"},
-    "vllm":      {"base_url": "http://localhost:8000",  "env_key": "VLLM_BASE_URL"},
-    "lm_studio": {"base_url": "http://localhost:1234",  "env_key": "LM_STUDIO_BASE_URL"},
+    "ollama": {"base_url": "http://localhost:11434", "env_key": "OLLAMA_BASE_URL"},
+    "vllm": {"base_url": "http://localhost:8000", "env_key": "VLLM_BASE_URL"},
+    "lm_studio": {"base_url": "http://localhost:1234", "env_key": "LM_STUDIO_BASE_URL"},
 }
 
 # Default model per provider (overridable via env)
 _DEFAULT_MODELS = {
-    "ollama":    os.getenv("OLLAMA_DEFAULT_MODEL",     "llama3:8b"),
-    "vllm":      os.getenv("VLLM_DEFAULT_MODEL",       "mistral-7b-instruct"),
-    "lm_studio": os.getenv("LM_STUDIO_DEFAULT_MODEL",  "local-model"),
+    "ollama": os.getenv("OLLAMA_DEFAULT_MODEL", "llama3:8b"),
+    "vllm": os.getenv("VLLM_DEFAULT_MODEL", "mistral-7b-instruct"),
+    "lm_studio": os.getenv("LM_STUDIO_DEFAULT_MODEL", "local-model"),
 }
 
 
 def _get_base_url(provider: str) -> str:
     cfg = _PROVIDER_DEFAULTS.get(provider)
     if not cfg:
-        raise ValueError(f"Unknown local LLM provider: {provider!r}. "
-                         f"Supported: {list(_PROVIDER_DEFAULTS)}")
+        raise ValueError(
+            f"Unknown local LLM provider: {provider!r}. "
+            f"Supported: {list(_PROVIDER_DEFAULTS)}"
+        )
     return os.getenv(cfg["env_key"], cfg["base_url"])
 
 
 # ── Async HTTP helper ─────────────────────────────────────────────────────────
+
 
 async def _post_json(url: str, payload: dict, timeout: float = 120.0) -> dict:
     try:
@@ -71,6 +74,7 @@ async def _get_json(url: str, timeout: float = 10.0) -> Any:
 
 # ── LocalLLMClient ────────────────────────────────────────────────────────────
 
+
 class LocalLLMClient:
     """Unified async client for Ollama / vLLM / LM Studio.
 
@@ -83,36 +87,41 @@ class LocalLLMClient:
     def __init__(
         self,
         provider: str = "ollama",
-        model: Optional[str] = None,
-        base_url: Optional[str] = None,
+        model: str | None = None,
+        base_url: str | None = None,
     ) -> None:
         if provider not in _PROVIDER_DEFAULTS:
-            raise ValueError(f"Unknown provider {provider!r}. "
-                             f"Supported: {list(_PROVIDER_DEFAULTS)}")
-        self.provider  = provider
-        self.model     = model or _DEFAULT_MODELS.get(provider, "llama3:8b")
-        self.base_url  = (base_url or _get_base_url(provider)).rstrip("/")
+            raise ValueError(
+                f"Unknown provider {provider!r}. Supported: {list(_PROVIDER_DEFAULTS)}"
+            )
+        self.provider = provider
+        self.model = model or _DEFAULT_MODELS.get(provider, "llama3:8b")
+        self.base_url = (base_url or _get_base_url(provider)).rstrip("/")
 
     async def generate(
         self,
         prompt: str,
         max_tokens: int = 2000,
         temperature: float = 0.7,
-        system_prompt: Optional[str] = None,
+        system_prompt: str | None = None,
     ) -> str:
         """Generate text completion for the given prompt."""
         if self.provider == "ollama":
-            return await self._generate_ollama(prompt, max_tokens, temperature, system_prompt)
+            return await self._generate_ollama(
+                prompt, max_tokens, temperature, system_prompt
+            )
         else:
             # vLLM and LM Studio expose an OpenAI-compatible /v1/chat/completions endpoint
-            return await self._generate_openai_compat(prompt, max_tokens, temperature, system_prompt)
+            return await self._generate_openai_compat(
+                prompt, max_tokens, temperature, system_prompt
+            )
 
     async def _generate_ollama(
         self,
         prompt: str,
         max_tokens: int,
         temperature: float,
-        system_prompt: Optional[str],
+        system_prompt: str | None,
     ) -> str:
         """Call Ollama /api/generate endpoint."""
         full_prompt = prompt
@@ -120,7 +129,7 @@ class LocalLLMClient:
             full_prompt = f"{system_prompt}\n\n{prompt}"
 
         payload = {
-            "model":  self.model,
+            "model": self.model,
             "prompt": full_prompt,
             "stream": False,
             "options": {
@@ -141,7 +150,7 @@ class LocalLLMClient:
         prompt: str,
         max_tokens: int,
         temperature: float,
-        system_prompt: Optional[str],
+        system_prompt: str | None,
     ) -> str:
         """Call OpenAI-compatible /v1/chat/completions endpoint (vLLM / LM Studio)."""
         messages = []
@@ -150,9 +159,9 @@ class LocalLLMClient:
         messages.append({"role": "user", "content": prompt})
 
         payload = {
-            "model":       self.model,
-            "messages":    messages,
-            "max_tokens":  max_tokens,
+            "model": self.model,
+            "messages": messages,
+            "max_tokens": max_tokens,
             "temperature": temperature,
         }
         try:
@@ -175,7 +184,14 @@ class LocalLLMClient:
             else:
                 data = await _get_json(f"{self.base_url}/v1/models")
                 return [m["id"] for m in data.get("data", [])]
-        except Exception:
+        except (
+            OSError,
+            HTTPException,
+            ValueError,
+            TypeError,
+            AttributeError,
+            RuntimeError,
+        ):
             return []
 
     async def health_check(self) -> dict[str, Any]:
@@ -203,7 +219,15 @@ class LocalLLMClient:
                     "available_models": models,
                     "model_loaded": self.model in models,
                 }
-        except Exception as exc:
+        except (
+            OSError,
+            HTTPException,
+            ValueError,
+            TypeError,
+            AttributeError,
+            KeyError,
+            RuntimeError,
+        ) as exc:
             return {
                 "provider": self.provider,
                 "base_url": self.base_url,
@@ -213,6 +237,7 @@ class LocalLLMClient:
 
 
 # ── Convenience helpers ───────────────────────────────────────────────────────
+
 
 async def list_available_models(provider: str = "ollama") -> list[str]:
     """List all available models for a local LLM provider."""
@@ -227,27 +252,25 @@ async def health_check_all() -> dict[str, Any]:
         return_exceptions=True,
     )
     return {
-        provider: (r if not isinstance(r, Exception) else {"status": "error", "error": str(r)})
+        provider: (
+            r if not isinstance(r, Exception) else {"status": "error", "error": str(r)}
+        )
         for provider, r in zip(_PROVIDER_DEFAULTS.keys(), results)
     }
 
 
 def is_local_llm_enabled() -> bool:
     """Return True if at least one local LLM provider URL is configured."""
-    return any(
-        os.getenv(cfg["env_key"])
-        for cfg in _PROVIDER_DEFAULTS.values()
-    )
+    return any(os.getenv(cfg["env_key"]) for cfg in _PROVIDER_DEFAULTS.values())
 
 
 def get_local_llm_client(
-    preferred_provider: Optional[str] = None,
-    model: Optional[str] = None,
-) -> Optional[LocalLLMClient]:
+    preferred_provider: str | None = None,
+    model: str | None = None,
+) -> LocalLLMClient | None:
     """Return a LocalLLMClient if a provider is configured, else None."""
     providers_to_try = (
-        [preferred_provider] if preferred_provider
-        else list(_PROVIDER_DEFAULTS.keys())
+        [preferred_provider] if preferred_provider else list(_PROVIDER_DEFAULTS.keys())
     )
     for provider in providers_to_try:
         cfg = _PROVIDER_DEFAULTS.get(provider)

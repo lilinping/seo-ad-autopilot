@@ -8,14 +8,16 @@ Inspired by OpenClaw's Canvas:
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
-from typing import Any, Optional
 from datetime import datetime
+from typing import Any
 
 
 @dataclass
 class CanvasWidget:
     """A widget on the canvas."""
+
     widget_id: str
     widget_type: str  # chart, table, text, image
     title: str
@@ -27,6 +29,7 @@ class CanvasWidget:
 @dataclass
 class CanvasState:
     """Canvas state."""
+
     canvas_id: str
     widgets: list[CanvasWidget] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -36,34 +39,34 @@ class CanvasState:
 
 class CanvasManager:
     """Manage canvas visualizations."""
-    
+
     def __init__(self):
         self._canvases: dict[str, CanvasState] = {}
-    
+
     def create_canvas(self, canvas_id: str) -> CanvasState:
         """Create a new canvas."""
         canvas = CanvasState(canvas_id=canvas_id)
         self._canvases[canvas_id] = canvas
         return canvas
-    
-    def get_canvas(self, canvas_id: str) -> Optional[CanvasState]:
+
+    def get_canvas(self, canvas_id: str) -> CanvasState | None:
         """Get a canvas by ID."""
         return self._canvases.get(canvas_id)
-    
+
     def add_widget(
         self,
         canvas_id: str,
         widget_type: str,
         title: str,
         data: dict[str, Any],
-        position: Optional[dict[str, int]] = None,
-        size: Optional[dict[str, int]] = None,
-    ) -> Optional[CanvasWidget]:
+        position: dict[str, int] | None = None,
+        size: dict[str, int] | None = None,
+    ) -> CanvasWidget | None:
         """Add a widget to the canvas."""
         canvas = self._canvases.get(canvas_id)
         if not canvas:
             return None
-        
+
         widget = CanvasWidget(
             widget_id=f"widget_{len(canvas.widgets)}",
             widget_type=widget_type,
@@ -72,17 +75,17 @@ class CanvasManager:
             position=position or {"x": 0, "y": len(canvas.widgets) * 320},
             size=size or {"width": 400, "height": 300},
         )
-        
+
         canvas.widgets.append(widget)
         canvas.updated_at = datetime.now()
-        
+
         return widget
-    
+
     def create_analysis_dashboard(self, analysis_data: dict[str, Any]) -> CanvasState:
         """Create a dashboard canvas from analysis results."""
         canvas_id = f"dashboard_{uuid.uuid4().hex[:8]}"
         canvas = self.create_canvas(canvas_id)
-        
+
         # GEO Score chart
         geo_scores = analysis_data.get("geo_scores", {})
         self.add_widget(
@@ -91,7 +94,13 @@ class CanvasManager:
             "GEO Scores",
             {
                 "type": "radar",
-                "labels": ["Citation", "Entity", "Structure", "Authority", "AI Presence"],
+                "labels": [
+                    "Citation",
+                    "Entity",
+                    "Structure",
+                    "Authority",
+                    "AI Presence",
+                ],
                 "values": [
                     geo_scores.get("citation", 0),
                     geo_scores.get("entity", 0),
@@ -101,7 +110,7 @@ class CanvasManager:
                 ],
             },
         )
-        
+
         # Ad Readiness gauge
         ad_readiness = analysis_data.get("ad_readiness", {})
         self.add_widget(
@@ -114,7 +123,7 @@ class CanvasManager:
                 "grade": ad_readiness.get("grade", "N/A"),
             },
         )
-        
+
         # Recommendations list
         recommendations = analysis_data.get("recommendations", [])
         self.add_widget(
@@ -123,12 +132,15 @@ class CanvasManager:
             "Recommendations",
             {
                 "items": [
-                    {"title": r.get("title", ""), "priority": r.get("priority", "medium")}
+                    {
+                        "title": r.get("title", ""),
+                        "priority": r.get("priority", "medium"),
+                    }
                     for r in recommendations[:5]
                 ],
             },
         )
-        
+
         # Search Results table
         search_results = analysis_data.get("search_results", [])
         self.add_widget(
@@ -143,15 +155,15 @@ class CanvasManager:
                 ],
             },
         )
-        
+
         return canvas
-    
+
     def export_to_html(self, canvas_id: str) -> str:
         """Export canvas to HTML."""
         canvas = self._canvases.get(canvas_id)
         if not canvas:
             return ""
-        
+
         html_parts = [
             "<!DOCTYPE html>",
             "<html><head><title>Analysis Dashboard</title>",
@@ -167,15 +179,15 @@ class CanvasManager:
             ".table th,.table td{border:1px solid #ddd;padding:8px;text-align:left;}",
             "</style>",
             "</head><body>",
-            f"<h1>Analysis Dashboard</h1>",
+            "<h1>Analysis Dashboard</h1>",
             f"<p>Canvas ID: {canvas.canvas_id}</p>",
             f"<p>Generated: {canvas.updated_at.strftime('%Y-%m-%d %H:%M:%S')}</p>",
         ]
-        
+
         for widget in canvas.widgets:
             html_parts.append(f'<div class="widget {widget.widget_type}">')
             html_parts.append(f"<h3>{widget.title}</h3>")
-            
+
             if widget.widget_type == "chart":
                 html_parts.append(self._render_chart_html(widget.data))
             elif widget.widget_type == "gauge":
@@ -184,18 +196,18 @@ class CanvasManager:
                 html_parts.append(self._render_list_html(widget.data))
             elif widget.widget_type == "table":
                 html_parts.append(self._render_table_html(widget.data))
-            
+
             html_parts.append("</div>")
-        
+
         html_parts.append("</body></html>")
         return "\n".join(html_parts)
-    
+
     def _render_chart_html(self, data: dict[str, Any]) -> str:
         """Render chart widget as HTML."""
         chart_type = data.get("type", "bar")
         labels = data.get("labels", [])
         values = data.get("values", [])
-        
+
         if chart_type == "radar":
             # Simple text representation
             lines = []
@@ -204,7 +216,7 @@ class CanvasManager:
                 lines.append(f"<div>{label}: {bar} {value}</div>")
             return "\n".join(lines)
         return "<p>Chart visualization</p>"
-    
+
     def _render_gauge_html(self, data: dict[str, Any]) -> str:
         """Render gauge widget as HTML."""
         value = data.get("value", 0)
@@ -216,13 +228,13 @@ class CanvasManager:
             <div style="background:#4CAF50;height:100%;width:{value}%;"></div>
         </div>
         """
-    
+
     def _render_list_html(self, data: dict[str, Any]) -> str:
         """Render list widget as HTML."""
         items = data.get("items", [])
         if not items:
             return "<p>No items</p>"
-        
+
         html = "<ul>"
         for item in items:
             priority_color = {"high": "red", "medium": "orange", "low": "green"}.get(
@@ -231,25 +243,25 @@ class CanvasManager:
             html += f'<li><span style="color:{priority_color}">●</span> {item.get("title", "")}</li>'
         html += "</ul>"
         return html
-    
+
     def _render_table_html(self, data: dict[str, Any]) -> str:
         """Render table widget as HTML."""
         columns = data.get("columns", [])
         rows = data.get("rows", [])
-        
+
         if not columns:
             return "<p>No data</p>"
-        
+
         html = "<table><thead><tr>"
         for col in columns:
             html += f"<th>{col}</th>"
         html += "</tr></thead><tbody>"
-        
+
         for row in rows:
             html += "<tr>"
             for cell in row:
                 html += f"<td>{cell}</td>"
             html += "</tr>"
-        
+
         html += "</tbody></table>"
         return html

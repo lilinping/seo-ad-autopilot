@@ -7,12 +7,10 @@ from __future__ import annotations
 
 import json
 import os
-import re
-from typing import Any, Optional
-from urllib.error import HTTPError
+from http.client import HTTPException
+from typing import Any
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
-
 
 # ─── 行业关键词映射 ─────────────────────────────────────────────────────
 
@@ -49,14 +47,15 @@ INDUSTRY_SEARCH_KEYWORDS = {
 
 # ─── 竞品发现 ─────────────────────────────────────────────────────────────
 
+
 class CompetitorDiscovery:
     """竞品智能发现"""
-    
+
     def __init__(self):
         self.google_api_key = os.getenv("SEO_AD_BOT_GOOGLE_API_KEY", "")
         self.google_cx = os.getenv("SEO_AD_BOT_GOOGLE_CX", "")
         self.bing_api_key = os.getenv("SEO_AD_BOT_BING_API_KEY", "")
-    
+
     def discover_competitors(
         self,
         url: str,
@@ -65,23 +64,23 @@ class CompetitorDiscovery:
         max_results: int = 10,
     ) -> list[dict[str, Any]]:
         """发现竞品网站"""
-        
+
         # 生成搜索关键词
         keywords = self._generate_search_keywords(url, website_type, industry)
-        
+
         # 使用搜索引擎搜索
         competitors = []
-        
+
         # Google 搜索
         if self.google_api_key:
             google_results = self._search_google(keywords, max_results)
             competitors.extend(google_results)
-        
+
         # Bing 搜索
         if self.bing_api_key:
             bing_results = self._search_bing(keywords, max_results)
             competitors.extend(bing_results)
-        
+
         # 去重
         seen_urls = set()
         unique_competitors = []
@@ -89,9 +88,9 @@ class CompetitorDiscovery:
             if comp["url"] not in seen_urls and comp["url"] != url:
                 seen_urls.add(comp["url"])
                 unique_competitors.append(comp)
-        
+
         return unique_competitors[:max_results]
-    
+
     def _generate_search_keywords(
         self,
         url: str,
@@ -100,17 +99,17 @@ class CompetitorDiscovery:
     ) -> list[str]:
         """生成搜索关键词"""
         keywords = []
-        
+
         # 从域名提取关键词
         domain = urlparse(url).netloc
         domain_parts = domain.replace("www.", "").split(".")[0]
         keywords.append(domain_parts)
-        
+
         # 从行业关键词获取
         industry_keywords = INDUSTRY_SEARCH_KEYWORDS.get(website_type, {})
         keywords.extend(industry_keywords.get("zh", [])[:2])
         keywords.extend(industry_keywords.get("en", [])[:2])
-        
+
         # 组合关键词
         search_queries = [
             f"{domain_parts} 竞品",
@@ -118,13 +117,15 @@ class CompetitorDiscovery:
             f"{industry} website",
             f"{website_type} website examples",
         ]
-        
+
         return search_queries[:3]  # 最多 3 个搜索查询
-    
-    def _search_google(self, keywords: list[str], max_results: int) -> list[dict[str, Any]]:
+
+    def _search_google(
+        self, keywords: list[str], max_results: int
+    ) -> list[dict[str, Any]]:
         """使用 Google 搜索"""
         results = []
-        
+
         for keyword in keywords:
             params = {
                 "key": self.google_api_key,
@@ -132,36 +133,47 @@ class CompetitorDiscovery:
                 "q": keyword,
                 "num": min(max_results, 10),
             }
-            
+
             try:
                 url = f"https://www.googleapis.com/customsearch/v1?{urlencode(params)}"
                 request = Request(url, headers={"User-Agent": "SEO-AD-AutoPilot/1.0"})
-                
+
                 with urlopen(request, timeout=10) as response:
                     data = json.loads(response.read().decode("utf-8"))
-                
+
                 for item in data.get("items", []):
-                    results.append({
-                        "url": item.get("link", ""),
-                        "title": item.get("title", ""),
-                        "snippet": item.get("snippet", ""),
-                        "source": "google",
-                    })
-            except Exception as e:
-                print(f"[Google Search] Error: {e}")
-        
+                    results.append(
+                        {
+                            "url": item.get("link", ""),
+                            "title": item.get("title", ""),
+                            "snippet": item.get("snippet", ""),
+                            "source": "google",
+                        }
+                    )
+            except (
+                OSError,
+                HTTPException,
+                ValueError,
+                TypeError,
+                AttributeError,
+                RuntimeError,
+            ) as e:
+                print(f"[Google Search] Error: {type(e).__name__}")
+
         return results
-    
-    def _search_bing(self, keywords: list[str], max_results: int) -> list[dict[str, Any]]:
+
+    def _search_bing(
+        self, keywords: list[str], max_results: int
+    ) -> list[dict[str, Any]]:
         """使用 Bing 搜索"""
         results = []
-        
+
         for keyword in keywords:
             params = {
                 "q": keyword,
                 "count": min(max_results, 10),
             }
-            
+
             try:
                 url = f"https://api.bing.microsoft.com/v7.0/search?{urlencode(params)}"
                 request = Request(
@@ -171,20 +183,29 @@ class CompetitorDiscovery:
                         "User-Agent": "SEO-AD-AutoPilot/1.0",
                     },
                 )
-                
+
                 with urlopen(request, timeout=10) as response:
                     data = json.loads(response.read().decode("utf-8"))
-                
+
                 for item in data.get("webPages", {}).get("value", []):
-                    results.append({
-                        "url": item.get("url", ""),
-                        "title": item.get("name", ""),
-                        "snippet": item.get("snippet", ""),
-                        "source": "bing",
-                    })
-            except Exception as e:
-                print(f"[Bing Search] Error: {e}")
-        
+                    results.append(
+                        {
+                            "url": item.get("url", ""),
+                            "title": item.get("name", ""),
+                            "snippet": item.get("snippet", ""),
+                            "source": "bing",
+                        }
+                    )
+            except (
+                OSError,
+                HTTPException,
+                ValueError,
+                TypeError,
+                AttributeError,
+                RuntimeError,
+            ) as e:
+                print(f"[Bing Search] Error: {type(e).__name__}")
+
         return results
 
 

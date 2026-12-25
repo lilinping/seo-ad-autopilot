@@ -12,16 +12,18 @@ from apps.api.seo_ad_autopilot.data_provenance import (
     evaluate_ecommerce_source_provenance,
     evaluate_search_source_provenance,
 )
-from apps.api.seo_ad_autopilot.skills.keyword_research import KeywordResearchSkill
 from apps.api.seo_ad_autopilot.skills.base import SkillInput
-
+from apps.api.seo_ad_autopilot.skills.keyword_research import KeywordResearchSkill
 
 
 def _clear_search_env(monkeypatch):
     for key in (
-        "SEO_AD_BOT_GOOGLE_API_KEY", "GOOGLE_API_KEY",
-        "SEO_AD_BOT_GOOGLE_CX", "GOOGLE_CX",
-        "SEO_AD_BOT_BING_API_KEY", "BING_API_KEY",
+        "SEO_AD_BOT_GOOGLE_API_KEY",
+        "GOOGLE_API_KEY",
+        "SEO_AD_BOT_GOOGLE_CX",
+        "GOOGLE_CX",
+        "SEO_AD_BOT_BING_API_KEY",
+        "BING_API_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -128,4 +130,3 @@ def test_data_trust_score_rises_with_real_source(monkeypatch):
     monkeypatch.setenv("SEO_AD_BOT_BING_API_KEY", "test-key")
     improved = build_data_trust_report()["dataTrustScore"]
     assert improved > baseline
-

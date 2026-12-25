@@ -10,38 +10,38 @@ from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
 
 class SiteCrawlerSkill(Skill):
     """Site Crawler - crawls websites using the project's crawler module."""
-    
+
     @property
     def name(self) -> str:
         return "SiteCrawler"
-    
+
     @property
     def description(self) -> str:
         return "Crawl a website and extract page data, screenshots, and DOM snapshots"
-    
+
     @property
     def category(self) -> SkillCategory:
         return SkillCategory.CRAWL
-    
+
     @property
     def risk_level(self) -> SkillRiskLevel:
         return SkillRiskLevel.READ_ONLY
-    
+
     def execute(self, skill_input: SkillInput) -> SkillOutput:
         start_time = time.time()
-        
+
         url = skill_input.params.get("url", "")
         if not url:
             return self._create_output(
                 success=False,
                 error="URL is required",
             )
-        
+
         try:
             from ..crawler import crawl_page_with_diagnostics
-            
+
             diagnostics = crawl_page_with_diagnostics(url)
-            
+
             result = {
                 "url": url,
                 "pages_crawled": 1 if diagnostics.get("snapshot") else 0,
@@ -54,35 +54,43 @@ class SiteCrawlerSkill(Skill):
                 "anti_bot": diagnostics.get("anti_bot", {}),
                 "status": diagnostics.get("status", "unknown"),
             }
-            
+
             execution_time = int((time.time() - start_time) * 1000)
-            
+
             return self._create_output(
                 success=bool(diagnostics.get("snapshot")),
                 result=result,
                 execution_time_ms=execution_time,
             )
-            
+
         except ImportError:
             return self._create_output(
                 success=False,
                 error="Crawler module not available. Ensure crawler.py is properly configured.",
                 execution_time_ms=int((time.time() - start_time) * 1000),
             )
-        except Exception as e:
+        except (OSError, RuntimeError, TypeError, ValueError, AttributeError) as e:
             return self._create_output(
                 success=False,
-                error=f"Crawl failed: {str(e)}",
+                error=f"Crawl failed: {e!s}",
                 execution_time_ms=int((time.time() - start_time) * 1000),
             )
-    
+
     def get_input_schema(self) -> dict[str, Any]:
         return {
             "type": "object",
             "properties": {
                 "url": {"type": "string", "description": "URL to crawl"},
-                "depth": {"type": "integer", "description": "Crawl depth", "default": 1},
-                "take_screenshot": {"type": "boolean", "description": "Take screenshots", "default": True},
+                "depth": {
+                    "type": "integer",
+                    "description": "Crawl depth",
+                    "default": 1,
+                },
+                "take_screenshot": {
+                    "type": "boolean",
+                    "description": "Take screenshots",
+                    "default": True,
+                },
             },
             "required": ["url"],
         }

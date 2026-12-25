@@ -8,14 +8,16 @@ Inspired by BettaFish's ReportEngine:
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
-from enum import Enum
-from typing import Any, Optional
 from datetime import datetime
+from enum import Enum
+from typing import Any
 
 
 class ReportFormat(str, Enum):
     """Report output format."""
+
     HTML = "html"
     JSON = "json"
     MARKDOWN = "markdown"
@@ -24,6 +26,7 @@ class ReportFormat(str, Enum):
 
 class ReportTemplate(str, Enum):
     """Report template types."""
+
     SEO_ANALYSIS = "seo_analysis"
     GEO_ANALYSIS = "geo_analysis"
     AD_AUDIT = "ad_audit"
@@ -34,15 +37,17 @@ class ReportTemplate(str, Enum):
 @dataclass
 class ReportSection:
     """A section in the report."""
+
     title: str
     content: str
     data: dict[str, Any] = field(default_factory=dict)
-    subsections: list["ReportSection"] = field(default_factory=list)
+    subsections: list[ReportSection] = field(default_factory=list)
 
 
 @dataclass
 class Report:
     """Generated report."""
+
     report_id: str
     template: ReportTemplate
     url: str
@@ -54,27 +59,48 @@ class Report:
 
 class ReportGenerator:
     """Generate reports from analysis results."""
-    
+
     def __init__(self):
         self._templates: dict[ReportTemplate, dict[str, Any]] = {
             ReportTemplate.SEO_ANALYSIS: {
                 "title": "SEO Analysis Report",
-                "sections": ["site_overview", "technical_seo", "content_analysis", "recommendations"],
+                "sections": [
+                    "site_overview",
+                    "technical_seo",
+                    "content_analysis",
+                    "recommendations",
+                ],
             },
             ReportTemplate.GEO_ANALYSIS: {
                 "title": "GEO Analysis Report",
-                "sections": ["ai_readiness", "citation_analysis", "entity_optimization", "recommendations"],
+                "sections": [
+                    "ai_readiness",
+                    "citation_analysis",
+                    "entity_optimization",
+                    "recommendations",
+                ],
             },
             ReportTemplate.AD_AUDIT: {
                 "title": "Ad Readiness Report",
-                "sections": ["site_profile", "platform_recommendations", "ad_slots", "implementation_guide"],
+                "sections": [
+                    "site_profile",
+                    "platform_recommendations",
+                    "ad_slots",
+                    "implementation_guide",
+                ],
             },
             ReportTemplate.FULL_SITE_AUDIT: {
                 "title": "Full Site Audit Report",
-                "sections": ["executive_summary", "seo_analysis", "geo_analysis", "ad_analysis", "recommendations"],
+                "sections": [
+                    "executive_summary",
+                    "seo_analysis",
+                    "geo_analysis",
+                    "ad_analysis",
+                    "recommendations",
+                ],
             },
         }
-    
+
     def generate(
         self,
         url: str,
@@ -85,10 +111,10 @@ class ReportGenerator:
         """Generate a report from analysis data."""
         report_id = f"report_{uuid.uuid4().hex[:8]}"
         template_config = self._templates.get(template, {})
-        
+
         # Build sections
         sections = self._build_sections(template, analysis_data)
-        
+
         report = Report(
             report_id=report_id,
             template=template,
@@ -100,9 +126,9 @@ class ReportGenerator:
                 "version": "1.0.0",
             },
         )
-        
+
         return report
-    
+
     def _build_sections(
         self,
         template: ReportTemplate,
@@ -110,7 +136,7 @@ class ReportGenerator:
     ) -> list[ReportSection]:
         """Build report sections based on template."""
         sections = []
-        
+
         if template == ReportTemplate.SEO_ANALYSIS:
             sections = self._build_seo_sections(data)
         elif template == ReportTemplate.GEO_ANALYSIS:
@@ -119,9 +145,9 @@ class ReportGenerator:
             sections = self._build_ad_sections(data)
         elif template == ReportTemplate.FULL_SITE_AUDIT:
             sections = self._build_full_audit_sections(data)
-        
+
         return sections
-    
+
     def _build_seo_sections(self, data: dict[str, Any]) -> list[ReportSection]:
         """Build SEO analysis sections."""
         return [
@@ -146,7 +172,7 @@ class ReportGenerator:
                 data={"recommendations": data.get("recommendations", [])},
             ),
         ]
-    
+
     def _build_geo_sections(self, data: dict[str, Any]) -> list[ReportSection]:
         """Build GEO analysis sections."""
         return [
@@ -171,7 +197,7 @@ class ReportGenerator:
                 data={"recommendations": data.get("recommendations", [])},
             ),
         ]
-    
+
     def _build_ad_sections(self, data: dict[str, Any]) -> list[ReportSection]:
         """Build ad audit sections."""
         return [
@@ -191,7 +217,7 @@ class ReportGenerator:
                 data=data.get("ad_readiness", {}),
             ),
         ]
-    
+
     def _build_full_audit_sections(self, data: dict[str, Any]) -> list[ReportSection]:
         """Build full audit sections."""
         return [
@@ -208,65 +234,69 @@ class ReportGenerator:
             *self._build_geo_sections(data),
             *self._build_ad_sections(data),
         ]
-    
+
     def export_html(self, report: Report) -> str:
         """Export report to HTML."""
         html_parts = [
-            f"<!DOCTYPE html>",
+            "<!DOCTYPE html>",
             f"<html><head><title>{report.title}</title>",
-            f"<style>body{{font-family:sans-serif;max-width:800px;margin:0 auto;padding:20px;}}</style>",
-            f"</head><body>",
+            "<style>body{font-family:sans-serif;max-width:800px;margin:0 auto;padding:20px;}</style>",
+            "</head><body>",
             f"<h1>{report.title}</h1>",
             f"<p><strong>URL:</strong> {report.url}</p>",
             f"<p><strong>Generated:</strong> {report.generated_at.strftime('%Y-%m-%d %H:%M:%S')}</p>",
-            f"<hr>",
+            "<hr>",
         ]
-        
+
         for section in report.sections:
             html_parts.append(f"<h2>{section.title}</h2>")
             html_parts.append(f"<p>{section.content}</p>")
             if section.data:
                 html_parts.append(f"<pre>{str(section.data)[:500]}</pre>")
-        
+
         html_parts.append("</body></html>")
         return "\n".join(html_parts)
-    
+
     def export_markdown(self, report: Report) -> str:
         """Export report to Markdown."""
         md_parts = [
             f"# {report.title}",
-            f"",
+            "",
             f"**URL:** {report.url}",
             f"**Generated:** {report.generated_at.strftime('%Y-%m-%d %H:%M:%S')}",
-            f"",
+            "",
             "---",
             "",
         ]
-        
+
         for section in report.sections:
             md_parts.append(f"## {section.title}")
-            md_parts.append(f"")
+            md_parts.append("")
             md_parts.append(section.content)
-            md_parts.append(f"")
-        
+            md_parts.append("")
+
         return "\n".join(md_parts)
-    
+
     def export_json(self, report: Report) -> str:
         """Export report to JSON."""
         import json
-        return json.dumps({
-            "report_id": report.report_id,
-            "template": report.template.value,
-            "url": report.url,
-            "title": report.title,
-            "sections": [
-                {"title": s.title, "content": s.content, "data": s.data}
-                for s in report.sections
-            ],
-            "metadata": report.metadata,
-            "generated_at": report.generated_at.isoformat(),
-        }, indent=2)
-    
+
+        return json.dumps(
+            {
+                "report_id": report.report_id,
+                "template": report.template.value,
+                "url": report.url,
+                "title": report.title,
+                "sections": [
+                    {"title": s.title, "content": s.content, "data": s.data}
+                    for s in report.sections
+                ],
+                "metadata": report.metadata,
+                "generated_at": report.generated_at.isoformat(),
+            },
+            indent=2,
+        )
+
     def export_pdf_html(self, report: Report) -> str:
         """Export report as PDF-ready HTML (can be converted to PDF with wkhtmltopdf or similar)."""
         html_parts = [
@@ -287,36 +317,41 @@ class ReportGenerator:
             "</style>",
             "</head><body>",
             f"<h1>{report.title}</h1>",
-            f'<div class="meta">',
+            '<div class="meta">',
             f"<p><strong>URL:</strong> {report.url}</p>",
             f"<p><strong>Generated:</strong> {report.generated_at.strftime('%Y-%m-%d %H:%M:%S')}</p>",
             f"<p><strong>Report ID:</strong> {report.report_id}</p>",
-            f"</div>",
+            "</div>",
             "<hr>",
         ]
-        
+
         for section in report.sections:
-            html_parts.append(f'<div class="section">')
+            html_parts.append('<div class="section">')
             html_parts.append(f"<h2>{section.title}</h2>")
             html_parts.append(f"<p>{section.content}</p>")
-            
-            if section.data:
-                if isinstance(section.data, dict):
-                    for key, value in section.data.items():
-                        if isinstance(value, (int, float)):
-                            html_parts.append(f'<p><strong>{key}:</strong> <span class="score">{value}</span></p>')
-                        elif isinstance(value, list):
-                            html_parts.append(f"<p><strong>{key}:</strong></p>")
-                            for item in value[:5]:
-                                html_parts.append(f'<div class="recommendation">{item}</div>')
-                        else:
-                            html_parts.append(f"<p><strong>{key}:</strong> {str(value)[:200]}</p>")
-            
+
+            if isinstance(section.data, dict):
+                for key, value in section.data.items():
+                    if isinstance(value, (int, float)):
+                        html_parts.append(
+                            f'<p><strong>{key}:</strong> <span class="score">{value}</span></p>'
+                        )
+                    elif isinstance(value, list):
+                        html_parts.append(f"<p><strong>{key}:</strong></p>")
+                        for item in value[:5]:
+                            html_parts.append(
+                                f'<div class="recommendation">{item}</div>'
+                            )
+                    else:
+                        html_parts.append(
+                            f"<p><strong>{key}:</strong> {str(value)[:200]}</p>"
+                        )
+
             html_parts.append("</div>")
-        
+
         html_parts.append("</body></html>")
         return "\n".join(html_parts)
-    
+
     def export_all_formats(self, report: Report) -> dict[str, str]:
         """Export report to all formats."""
         return {

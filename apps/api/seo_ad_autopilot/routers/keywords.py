@@ -2,20 +2,20 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter
 from pydantic import BaseModel
-from typing import Any, Optional
-
 
 router = APIRouter(prefix="/api/keywords", tags=["keywords"])
 
 
 class KeywordResearchRequest(BaseModel):
-    keyword: Optional[str] = None
-    keywords: Optional[list[str]] = None
-    seed: Optional[str] = None
-    url: Optional[str] = None
-    html: Optional[str] = None
+    keyword: str | None = None
+    keywords: list[str] | None = None
+    seed: str | None = None
+    url: str | None = None
+    html: str | None = None
     target_market: str = "US"
     language: str = "en"
     cluster: bool = True
@@ -24,9 +24,10 @@ class KeywordResearchRequest(BaseModel):
 @router.post("/research")
 async def research_keywords(request: KeywordResearchRequest) -> dict[str, Any]:
     """Run keyword research analysis."""
-    from ..skills.keyword_research import KeywordResearchSkill
-    from ..skills.base import SkillInput
     import time
+
+    from ..skills.base import SkillInput
+    from ..skills.keyword_research import KeywordResearchSkill
 
     start = time.time()
     try:
@@ -50,11 +51,30 @@ async def research_keywords(request: KeywordResearchRequest) -> dict[str, Any]:
         elapsed = int((time.time() - start) * 1000)
 
         if output.success:
-            return {"success": True, "data": output.result, "execution_time_ms": elapsed}
+            return {
+                "success": True,
+                "data": output.result,
+                "execution_time_ms": elapsed,
+            }
         else:
-            return {"success": False, "error": output.error, "execution_time_ms": elapsed}
-    except Exception as e:
-        return {"success": False, "error": str(e), "execution_time_ms": int((time.time() - start) * 1000)}
+            return {
+                "success": False,
+                "error": output.error,
+                "execution_time_ms": elapsed,
+            }
+    except (
+        RuntimeError,
+        ValueError,
+        TypeError,
+        LookupError,
+        AttributeError,
+        OSError,
+    ) as e:
+        return {
+            "success": False,
+            "error": str(e),
+            "execution_time_ms": int((time.time() - start) * 1000),
+        }
 
 
 @router.get("/data-source")

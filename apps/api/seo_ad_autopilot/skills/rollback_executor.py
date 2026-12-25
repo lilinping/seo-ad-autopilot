@@ -113,10 +113,16 @@ class RollbackExecutorSkill(Skill):
                 execution_time_ms=execution_ms,
             )
 
-        except Exception as e:
+        except (
+            AttributeError,
+            LookupError,
+            TypeError,
+            ValueError,
+            ArithmeticError,
+        ) as e:
             return self._create_output(
                 success=False,
-                error=f"Rollback failed: {str(e)}",
+                error=f"Rollback failed: {e!s}",
                 execution_time_ms=int((time.time() - start) * 1000),
             )
 
@@ -124,14 +130,29 @@ class RollbackExecutorSkill(Skill):
         return {
             "type": "object",
             "properties": {
-                "deployment_id": {"type": "string", "description": "Deployment to roll back"},
-                "task_id": {"type": "string", "description": "Associated workflow task"},
+                "deployment_id": {
+                    "type": "string",
+                    "description": "Deployment to roll back",
+                },
+                "task_id": {
+                    "type": "string",
+                    "description": "Associated workflow task",
+                },
                 "channel": {
                     "type": "string",
-                    "enum": ["github_pr", "cms_draft", "script_config", "component", "generic"],
+                    "enum": [
+                        "github_pr",
+                        "cms_draft",
+                        "script_config",
+                        "component",
+                        "generic",
+                    ],
                 },
                 "artifact_url": {"type": "string", "description": "Artifact reference"},
-                "rollback_ref": {"type": "string", "description": "PR number or rollback token"},
+                "rollback_ref": {
+                    "type": "string",
+                    "description": "PR number or rollback token",
+                },
                 "rollback_type": {
                     "type": "string",
                     "enum": ["auto", "manual", "emergency"],
@@ -148,26 +169,42 @@ class RollbackExecutorSkill(Skill):
         self, pr_ref: str, context: dict[str, Any]
     ) -> dict[str, Any]:
         """Revert a GitHub PR."""
-        context["steps"].append({
-            "action": "github_pr_revert",
-            "pr_ref": pr_ref,
-            "status": "attempted",
-        })
+        context["steps"].append(
+            {
+                "action": "github_pr_revert",
+                "pr_ref": pr_ref,
+                "status": "attempted",
+            }
+        )
 
         if not pr_ref:
-            return {"success": False, "status": "failed", "error": "No PR reference provided"}
+            return {
+                "success": False,
+                "status": "failed",
+                "error": "No PR reference provided",
+            }
 
         try:
             from ..connectors import ConnectorGateway
+
             gateway = ConnectorGateway()
             result = gateway.revert_github_pr(pr_ref)
-            context["steps"][-1]["status"] = "completed" if result.get("success") else "failed"
+            context["steps"][-1]["status"] = (
+                "completed" if result.get("success") else "failed"
+            )
             return {
                 "success": result.get("success", False),
                 "status": "completed" if result.get("success") else "failed",
                 "details": result,
             }
-        except Exception as e:
+        except (
+            ImportError,
+            AttributeError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as e:
             context["steps"][-1]["status"] = "failed"
             context["steps"][-1]["error"] = str(e)
             return {"success": False, "status": "failed", "error": str(e)}
@@ -176,23 +213,35 @@ class RollbackExecutorSkill(Skill):
         self, draft_url: str, context: dict[str, Any]
     ) -> dict[str, Any]:
         """Delete/disable a CMS draft."""
-        context["steps"].append({
-            "action": "cms_draft_revoke",
-            "draft_url": draft_url,
-            "status": "attempted",
-        })
+        context["steps"].append(
+            {
+                "action": "cms_draft_revoke",
+                "draft_url": draft_url,
+                "status": "attempted",
+            }
+        )
 
         try:
             from ..connectors import ConnectorGateway
+
             gateway = ConnectorGateway()
             result = gateway.revoke_cms_draft(draft_url)
-            context["steps"][-1]["status"] = "completed" if result.get("success") else "failed"
+            context["steps"][-1]["status"] = (
+                "completed" if result.get("success") else "failed"
+            )
             return {
                 "success": result.get("success", False),
                 "status": "completed" if result.get("success") else "failed",
                 "details": result,
             }
-        except Exception as e:
+        except (
+            ImportError,
+            AttributeError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as e:
             context["steps"][-1]["status"] = "failed"
             context["steps"][-1]["error"] = str(e)
             return {"success": False, "status": "failed", "error": str(e)}
@@ -201,11 +250,13 @@ class RollbackExecutorSkill(Skill):
         self, config_url: str, context: dict[str, Any]
     ) -> dict[str, Any]:
         """Disable a script configuration (instant, no deploy needed)."""
-        context["steps"].append({
-            "action": "script_config_disable",
-            "config_url": config_url,
-            "status": "completed",
-        })
+        context["steps"].append(
+            {
+                "action": "script_config_disable",
+                "config_url": config_url,
+                "status": "completed",
+            }
+        )
         # Script configs can be disabled by flipping a flag
         return {
             "success": True,
@@ -217,11 +268,13 @@ class RollbackExecutorSkill(Skill):
         self, component_ref: str, context: dict[str, Any]
     ) -> dict[str, Any]:
         """Remove/disable an injected component."""
-        context["steps"].append({
-            "action": "component_remove",
-            "component_ref": component_ref,
-            "status": "completed",
-        })
+        context["steps"].append(
+            {
+                "action": "component_remove",
+                "component_ref": component_ref,
+                "status": "completed",
+            }
+        )
         return {
             "success": True,
             "status": "completed",
@@ -232,14 +285,16 @@ class RollbackExecutorSkill(Skill):
         self, deployment_id: str, context: dict[str, Any]
     ) -> dict[str, Any]:
         """Generic rollback: mark deployment as rolled back in local records."""
-        context["steps"].append({
-            "action": "mark_rolled_back",
-            "deployment_id": deployment_id,
-            "status": "completed",
-        })
+        context["steps"].append(
+            {
+                "action": "mark_rolled_back",
+                "deployment_id": deployment_id,
+                "status": "completed",
+            }
+        )
         return {
             "success": True,
             "status": "completed",
             "note": f"Deployment {deployment_id} marked as rolled back. "
-                    "External system rollback depends on channel configuration.",
+            "External system rollback depends on channel configuration.",
         }

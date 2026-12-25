@@ -46,10 +46,13 @@ SEO_AD_BOT_BING_API_KEY=your_bing_api_key
 ```python
 from apps.api.seo_ad_autopilot.ad_platforms import analyze_site_for_ads
 
-result = analyze_site_for_ads("https://example.com", {
-    "monthly_visits": 50000,
-    "has_blog": True,
-})
+result = analyze_site_for_ads(
+    "https://example.com",
+    {
+        "monthly_visits": 50000,
+        "has_blog": True,
+    },
+)
 ```
 
 ### 3. Agent 体系 (`agents/`)

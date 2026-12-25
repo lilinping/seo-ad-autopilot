@@ -24,23 +24,23 @@ from .base import (
 
 class DuckDuckGoSearchEngine(SearchEngine):
     """DuckDuckGo search engine - privacy-focused."""
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.TRADITIONAL_SEO
-    
+
     @property
     def name(self) -> str:
         return "DuckDuckGo"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         # DuckDuckGo Instant Answer API
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -48,7 +48,7 @@ class DuckDuckGoSearchEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_seo_recommendations(url)},
         )
-    
+
     def get_seo_recommendations(self, url: str) -> list[str]:
         return [
             "DuckDuckGo 注重隐私保护",
@@ -60,22 +60,22 @@ class DuckDuckGoSearchEngine(SearchEngine):
 
 class NaverSearchEngine(SearchEngine):
     """Naver search engine - Korean market."""
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.TRADITIONAL_SEO
-    
+
     @property
     def name(self) -> str:
         return "Naver"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -83,7 +83,7 @@ class NaverSearchEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_seo_recommendations(url)},
         )
-    
+
     def get_seo_recommendations(self, url: str) -> list[str]:
         return [
             "注册 Naver 站长平台",
@@ -95,22 +95,22 @@ class NaverSearchEngine(SearchEngine):
 
 class GrokGEOEngine(SearchEngine):
     """Grok (xAI) GEO Engine."""
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "Grok"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -118,7 +118,7 @@ class GrokGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         return GEOOptimization(
             engine=self.category,
@@ -129,7 +129,7 @@ class GrokGEOEngine(SearchEngine):
             content_format_tips=["实时内容优化", "社交媒体整合"],
             confidence=0.75,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         return [
             "优化 X/Twitter 内容整合",
@@ -141,22 +141,22 @@ class GrokGEOEngine(SearchEngine):
 
 class GeminiGEOEngine(SearchEngine):
     """Gemini (Google AI) GEO Engine."""
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "Gemini"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -164,18 +164,22 @@ class GeminiGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         return GEOOptimization(
             engine=self.category,
             recommendations=self.get_geo_recommendations(url),
             entity_optimization=["添加 Google 生态实体", "使用 YouTube 内容"],
-            structured_data_needed=["VideoObject Schema", "FAQ Schema", "Article Schema"],
+            structured_data_needed=[
+                "VideoObject Schema",
+                "FAQ Schema",
+                "Article Schema",
+            ],
             citation_signals=["引用 Google 来源", "使用 YouTube 链接"],
             content_format_tips=["多模态内容优化", "视频内容整合"],
             confidence=0.85,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         return [
             "优化 Google 生态整合",
@@ -187,22 +191,22 @@ class GeminiGEOEngine(SearchEngine):
 
 class MistralGEOEngine(SearchEngine):
     """Mistral (European AI) GEO Engine."""
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "Mistral"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -210,7 +214,7 @@ class MistralGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         return GEOOptimization(
             engine=self.category,
@@ -221,7 +225,7 @@ class MistralGEOEngine(SearchEngine):
             content_format_tips=["多语言内容优化", "本地化策略"],
             confidence=0.8,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         return [
             "优化多语言内容",
@@ -233,22 +237,22 @@ class MistralGEOEngine(SearchEngine):
 
 class LlamaGEOEngine(SearchEngine):
     """Llama (Meta AI) GEO Engine."""
-    
+
     @property
     def category(self) -> SearchEngineCategory:
         return SearchEngineCategory.OTHER
-    
+
     @property
     def engine_type(self) -> SearchEngineType:
         return SearchEngineType.GEO
-    
+
     @property
     def name(self) -> str:
         return "Llama"
-    
+
     def search(self, query: SearchQuery) -> list[SearchResult]:
         return []
-    
+
     def analyze_site(self, url: str) -> SiteAnalysis:
         return SiteAnalysis(
             url=url,
@@ -256,7 +260,7 @@ class LlamaGEOEngine(SearchEngine):
             geo_scores={self.category: 0.0},
             recommendations={self.category: self.get_geo_recommendations(url)},
         )
-    
+
     def get_geo_optimizations(self, url: str) -> GEOOptimization:
         return GEOOptimization(
             engine=self.category,
@@ -267,7 +271,7 @@ class LlamaGEOEngine(SearchEngine):
             content_format_tips=["技术内容优化", "开源社区整合"],
             confidence=0.8,
         )
-    
+
     def get_geo_recommendations(self, url: str) -> list[str]:
         return [
             "优化技术内容结构",

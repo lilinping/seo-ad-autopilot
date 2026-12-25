@@ -5,10 +5,11 @@ analysis_tasks, debate_logs) but no ORM models or write paths — i.e. they were
 marked "done" while nothing actually persisted. These tests lock in that the
 ORM models exist and the service/router write paths work end-to-end.
 """
+
 import asyncio
 
 from apps.api.seo_ad_autopilot.db import Database
-from apps.api.seo_ad_autopilot.services import RankingService, AnalysisService
+from apps.api.seo_ad_autopilot.services import AnalysisService, RankingService
 
 
 def _fresh_db() -> Database:
@@ -20,17 +21,22 @@ def _fresh_db() -> Database:
 
 # ── DB-003: ranking snapshots ────────────────────────────────────────────────
 
+
 def test_db003_ranking_snapshots_persisted():
     db = _fresh_db()
     svc = RankingService(db=db)
-    out = asyncio.run(svc.run(
-        url="https://db003.example.com",
-        keywords=["alpha kw", "beta kw"],
-        context={"serp_data": {
-            "alpha kw": {"position": 3, "url": "https://db003.example.com/a"},
-            "beta kw": {"position": 15},
-        }},
-    ))
+    out = asyncio.run(
+        svc.run(
+            url="https://db003.example.com",
+            keywords=["alpha kw", "beta kw"],
+            context={
+                "serp_data": {
+                    "alpha kw": {"position": 3, "url": "https://db003.example.com/a"},
+                    "beta kw": {"position": 15},
+                }
+            },
+        )
+    )
     assert out["success"] is True
     hist = svc.history(url="https://db003.example.com")
     keywords = {h["keyword"] for h in hist}
@@ -40,22 +46,30 @@ def test_db003_ranking_snapshots_persisted():
 def test_db003_unranked_sentinel_stored_as_null():
     db = _fresh_db()
     svc = RankingService(db=db)
-    asyncio.run(svc.run(
-        url="https://db003b.example.com",
-        keywords=["missing kw"],
-        context={"serp_data": {}},  # no position -> 999 sentinel
-    ))
+    asyncio.run(
+        svc.run(
+            url="https://db003b.example.com",
+            keywords=["missing kw"],
+            context={"serp_data": {}},  # no position -> 999 sentinel
+        )
+    )
     hist = svc.history(url="https://db003b.example.com", keyword="missing kw")
     assert hist and hist[0]["position"] is None
 
 
 # ── DB-005: analysis task persistence + fallback ─────────────────────────────
 
+
 def test_db005_task_survives_outside_memory():
     db = _fresh_db()
     svc = AnalysisService(db=db)  # empty in-memory dict
-    db.save_analysis_task(task_id="db005-task", url="https://db005.example.com",
-                          status="complete", percent=100, result={"ok": True})
+    db.save_analysis_task(
+        task_id="db005-task",
+        url="https://db005.example.com",
+        status="complete",
+        percent=100,
+        result={"ok": True},
+    )
     got = svc.get_task("db005-task")  # must fall back to DB
     assert got is not None
     assert got["status"] == "complete"
@@ -64,14 +78,25 @@ def test_db005_task_survives_outside_memory():
 
 def test_db005_upsert_updates_status():
     db = _fresh_db()
-    db.save_analysis_task(task_id="db005-upsert", url="https://u.example.com", status="running", percent=10)
-    db.save_analysis_task(task_id="db005-upsert", url="https://u.example.com", status="complete", percent=100)
+    db.save_analysis_task(
+        task_id="db005-upsert",
+        url="https://u.example.com",
+        status="running",
+        percent=10,
+    )
+    db.save_analysis_task(
+        task_id="db005-upsert",
+        url="https://u.example.com",
+        status="complete",
+        percent=100,
+    )
     got = db.get_analysis_task("db005-upsert")
     assert got["status"] == "complete"
     assert got["percent"] == 100
 
 
 # ── DB-007: debate log persistence ───────────────────────────────────────────
+
 
 def test_db007_debate_log_persisted():
     db = _fresh_db()

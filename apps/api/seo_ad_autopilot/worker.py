@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 import time
-from typing import Sequence
+from collections.abc import Sequence
 
 from .models import WorkerRunOnceRequest
 from .service import WorkflowService
@@ -10,12 +10,32 @@ from .service import WorkflowService
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="SEO-AD AutoPilot worker")
-    parser.add_argument("--once", action="store_true", help="Process jobs once and exit")
-    parser.add_argument("--interval", type=int, default=10, help="Polling interval in seconds")
-    parser.add_argument("--max-iterations", type=int, default=0, help="Maximum loop iterations in daemon mode (0 = unlimited)")
-    parser.add_argument("--project-id", action="append", default=[], help="Target project id. Repeatable.")
-    parser.add_argument("--claim-limit", type=int, default=200, help="Worker claim limit per tick")
-    parser.add_argument("--exclude-approved-tasks", action="store_true", help="Skip approved task deploy/monitor processing")
+    parser.add_argument(
+        "--once", action="store_true", help="Process jobs once and exit"
+    )
+    parser.add_argument(
+        "--interval", type=int, default=10, help="Polling interval in seconds"
+    )
+    parser.add_argument(
+        "--max-iterations",
+        type=int,
+        default=0,
+        help="Maximum loop iterations in daemon mode (0 = unlimited)",
+    )
+    parser.add_argument(
+        "--project-id",
+        action="append",
+        default=[],
+        help="Target project id. Repeatable.",
+    )
+    parser.add_argument(
+        "--claim-limit", type=int, default=200, help="Worker claim limit per tick"
+    )
+    parser.add_argument(
+        "--exclude-approved-tasks",
+        action="store_true",
+        help="Skip approved task deploy/monitor processing",
+    )
     return parser
 
 
@@ -39,7 +59,9 @@ def run_worker(args: argparse.Namespace, service: WorkflowService) -> None:
                 claimed=result.claimed,
                 skipped=result.skipped_duplicates,
                 due=result.due_projects,
-                targets=",".join(result.target_project_ids) if result.target_project_ids else "all",
+                targets=",".join(result.target_project_ids)
+                if result.target_project_ids
+                else "all",
             )
         )
         return
@@ -57,7 +79,9 @@ def run_worker(args: argparse.Namespace, service: WorkflowService) -> None:
                 claimed=result.claimed,
                 skipped=result.skipped_duplicates,
                 due=result.due_projects,
-                targets=",".join(result.target_project_ids) if result.target_project_ids else "all",
+                targets=",".join(result.target_project_ids)
+                if result.target_project_ids
+                else "all",
             )
         )
         iteration += 1

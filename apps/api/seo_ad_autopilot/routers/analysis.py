@@ -11,7 +11,7 @@ Endpoints:
 from __future__ import annotations
 
 import time
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -21,6 +21,7 @@ router = APIRouter(prefix="/api/analysis", tags=["analysis"])
 
 # ── Request models ────────────────────────────────────────────────────────────
 
+
 class SiteAnalysisRequest(BaseModel):
     url: str
     include_screenshots: bool = False
@@ -29,22 +30,23 @@ class SiteAnalysisRequest(BaseModel):
 
 class AIORequest(BaseModel):
     url: str
-    content: Optional[str] = None
+    content: str | None = None
     target_keywords: list[str] = []
 
 
 class GEORequest(BaseModel):
     url: str
-    content: Optional[str] = None
+    content: str | None = None
     target_ai_engines: list[str] = ["chatgpt", "perplexity", "gemini"]
 
 
 class UXRequest(BaseModel):
     url: str
-    conversion_goal: str = "lead"   # lead | sale | signup | engagement
+    conversion_goal: str = "lead"  # lead | sale | signup | engagement
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
+
 
 @router.post("/site")
 async def analyze_site(request: SiteAnalysisRequest) -> dict[str, Any]:

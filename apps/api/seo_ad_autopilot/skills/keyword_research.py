@@ -1,17 +1,19 @@
-from typing import Any, Optional, Dict, List
 import logging
-from pydantic import BaseModel, Field
 import os
-import math
+from http.client import HTTPException
+from typing import Any
 from urllib.parse import urlparse
 
-from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
-from ..search_engines.base import SearchQuery, SearchResult
-from ..search_engines.google import GoogleSearchEngine
-from ..search_engines.bing import BingSearchEngine
+from pydantic import BaseModel, Field
+
 from ..data_provenance import DataProvenance, evaluate_search_source_provenance
+from ..search_engines.base import SearchQuery, SearchResult
+from ..search_engines.bing import BingSearchEngine
+from ..search_engines.google import GoogleSearchEngine
+from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
 
 logger = logging.getLogger(__name__)
+
 
 class KeywordData(BaseModel):
     keyword: str
@@ -23,6 +25,7 @@ class KeywordData(BaseModel):
     serp_features: list[str] = Field(default_factory=list)
     long_tail_variants: list[str] = Field(default_factory=list)
     related_keywords: list[str] = Field(default_factory=list)
+
 
 class KeywordAnalysisResult(BaseModel):
     query: str
@@ -46,12 +49,15 @@ class KeywordResearchSkill(Skill):
         # Initialize real search engines. Read credentials from either the
         # SEO_AD_BOT_* prefixed names or the bare names so the skill and the
         # underlying engines agree on what is actually configured.
-        google_key = os.getenv("SEO_AD_BOT_GOOGLE_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
+        google_key = (
+            os.getenv("SEO_AD_BOT_GOOGLE_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
+        )
         google_cx = os.getenv("SEO_AD_BOT_GOOGLE_CX") or os.getenv("GOOGLE_CX") or ""
-        bing_key = os.getenv("SEO_AD_BOT_BING_API_KEY") or os.getenv("BING_API_KEY") or ""
+        bing_key = (
+            os.getenv("SEO_AD_BOT_BING_API_KEY") or os.getenv("BING_API_KEY") or ""
+        )
         self.google_engine = GoogleSearchEngine(api_key=google_key, cx=google_cx)
         self.bing_engine = BingSearchEngine(api_key=bing_key)
-
 
     @property
     def name(self) -> str:
@@ -73,7 +79,9 @@ class KeywordResearchSkill(Skill):
         params = skill_input.params
         logger.info(f"Executing KeywordResearch with params: {params}")
 
-        query_keyword = (params.get("query") or params.get("keyword") or params.get("seed") or "").strip()
+        query_keyword = (
+            params.get("query") or params.get("keyword") or params.get("seed") or ""
+        ).strip()
         target_market = str(params.get("target_market", "US")).strip().upper()
         language = str(params.get("language", "en")).strip().lower()
 
@@ -91,7 +99,9 @@ class KeywordResearchSkill(Skill):
         # works when BOTH the API key and the CX (search engine id) are set, so
         # relying on the key alone silently mislabels synthetic estimates as
         # real Google data. Detect partial configuration and surface it instead.
-        has_google_key = bool(os.getenv("SEO_AD_BOT_GOOGLE_API_KEY") or os.getenv("GOOGLE_API_KEY"))
+        has_google_key = bool(
+            os.getenv("SEO_AD_BOT_GOOGLE_API_KEY") or os.getenv("GOOGLE_API_KEY")
+        )
         google_ready = self.google_engine.is_available()
         bing_ready = self.bing_engine.is_available()
 
@@ -112,7 +122,6 @@ class KeywordResearchSkill(Skill):
                     "当前结果由高拟真合成引擎生成。请在系统设置中填入 API 凭证以激活真实搜索引擎链路。"
                 )
 
-
         # Generate related and long tail candidates
         seed_keywords = [query_keyword]
         seed_keywords.extend(self._generate_long_tail(query_keyword)[:5])
@@ -131,7 +140,7 @@ class KeywordResearchSkill(Skill):
         keywords_data = []
         all_serp_results = []
 
-        for kw in keywords_list[:10]: # Process up to 10 for performance
+        for kw in keywords_list[:10]:  # Process up to 10 for performance
             real_results = self._fetch_real_serp(kw, api_source)
             if real_results:
                 all_serp_results.extend(real_results)
@@ -146,14 +155,21 @@ class KeywordResearchSkill(Skill):
         top_domains = self._extract_top_domains(all_serp_results)
         if not top_domains:
             # Fallback mock domains matching query
-            top_domains = [f"www.best{query_keyword.replace(' ', '')}.com", f"www.{query_keyword.replace(' ', '')}guide.org", "www.amazon.com", "www.wikipedia.org"]
+            top_domains = [
+                f"www.best{query_keyword.replace(' ', '')}.com",
+                f"www.{query_keyword.replace(' ', '')}guide.org",
+                "www.amazon.com",
+                "www.wikipedia.org",
+            ]
 
         serp_features_dist = {}
         for kw_d in keywords_data:
             for feat in kw_d.serp_features:
                 serp_features_dist[feat] = serp_features_dist.get(feat, 0) + 1
 
-        overall_comp = sum(k.competition for k in keywords_data) / max(len(keywords_data), 1)
+        overall_comp = sum(k.competition for k in keywords_data) / max(
+            len(keywords_data), 1
+        )
 
         # Attach a unified data-provenance label so downstream consumers can
         # tell real data from synthetic estimates without re-deriving it.
@@ -181,9 +197,8 @@ class KeywordResearchSkill(Skill):
             serp_features_distribution=serp_features_dist,
             api_source=api_source,
             provenance=provenance.model_dump(by_alias=True),
-            warnings=warnings
+            warnings=warnings,
         )
-
 
         return self._create_output(
             success=True,
@@ -197,11 +212,21 @@ class KeywordResearchSkill(Skill):
                 return self.google_engine.search(query)
             elif source == "bing_web_search":
                 return self.bing_engine.search(query)
-        except Exception as e:
-            logger.error(f"Failed to fetch real search results for '{keyword}' via {source}: {e}")
+        except (
+            OSError,
+            HTTPException,
+            RuntimeError,
+            ValueError,
+            TypeError,
+            LookupError,
+            AttributeError,
+        ) as e:
+            logger.error("Search failed via %s (%s)", source, type(e).__name__)
         return []
 
-    def _analyze_single_keyword(self, keyword: str, real_results: list[SearchResult], params: dict[str, Any]) -> KeywordData:
+    def _analyze_single_keyword(
+        self, keyword: str, real_results: list[SearchResult], params: dict[str, Any]
+    ) -> KeywordData:
         data = KeywordData(keyword=keyword)
         word_count = len(keyword.split())
 
@@ -225,28 +250,53 @@ class KeywordResearchSkill(Skill):
         # Estimate / Retrieve Difficulty & Competition
         if real_results:
             # Calculate metrics based on top domain strengths
-            high_authority_domains = ["wikipedia.org", "amazon.com", "reddit.com", "github.com", "youtube.com"]
+            high_authority_domains = [
+                "wikipedia.org",
+                "amazon.com",
+                "reddit.com",
+                "github.com",
+                "youtube.com",
+            ]
             match_count = 0
             for res in real_results:
                 for ha in high_authority_domains:
                     if ha in res.url.lower():
                         match_count += 1
-            data.difficulty = min(35.0 + (match_count * 12.0) + (word_count * -3.0), 100.0)
-            data.competition = min(0.1 + (match_count * 0.15) + (len(real_results) * 0.05), 1.0)
+            data.difficulty = min(
+                35.0 + (match_count * 12.0) + (word_count * -3.0), 100.0
+            )
+            data.competition = min(
+                0.1 + (match_count * 0.15) + (len(real_results) * 0.05), 1.0
+            )
         else:
-            data.difficulty = max(10.0, min(95.0, 65.0 - (word_count * 8.0) + (hash(keyword) % 15)))
-            data.competition = max(0.05, min(1.0, 0.75 - (word_count * 0.1) + ((hash(keyword) % 20) / 100.0)))
+            data.difficulty = max(
+                10.0, min(95.0, 65.0 - (word_count * 8.0) + (hash(keyword) % 15))
+            )
+            data.competition = max(
+                0.05,
+                min(1.0, 0.75 - (word_count * 0.1) + ((hash(keyword) % 20) / 100.0)),
+            )
 
         # Estimates for CPC
-        data.cpc = max(0.15, round(2.5 - (word_count * 0.25) + ((hash(keyword) % 10) / 5.0), 2))
+        data.cpc = max(
+            0.15, round(2.5 - (word_count * 0.25) + ((hash(keyword) % 10) / 5.0), 2)
+        )
 
         # Intent classification
         keyword_lower = keyword.lower()
-        if any(w in keyword_lower for w in ["buy", "price", "cost", "shop", "cheap", "store", "sale"]):
+        if any(
+            w in keyword_lower
+            for w in ["buy", "price", "cost", "shop", "cheap", "store", "sale"]
+        ):
             data.intent = "transactional"
-        elif any(w in keyword_lower for w in ["best", "review", "vs", "compare", "top"]):
+        elif any(
+            w in keyword_lower for w in ["best", "review", "vs", "compare", "top"]
+        ):
             data.intent = "commercial"
-        elif any(w in keyword_lower for w in ["how", "why", "what", "guide", "tutorial", "learn"]):
+        elif any(
+            w in keyword_lower
+            for w in ["how", "why", "what", "guide", "tutorial", "learn"]
+        ):
             data.intent = "informational"
         else:
             data.intent = "navigational" if word_count == 1 else "informational"
@@ -271,7 +321,9 @@ class KeywordResearchSkill(Skill):
         data.related_keywords = self._generate_related(keyword)[:3]
         return data
 
-    def _cluster_keywords(self, keywords_data: list[KeywordData]) -> dict[str, list[str]]:
+    def _cluster_keywords(
+        self, keywords_data: list[KeywordData]
+    ) -> dict[str, list[str]]:
         categories = {}
         for kw_d in keywords_data:
             intent_key = f"Intent: {kw_d.intent.capitalize()}"
@@ -280,7 +332,11 @@ class KeywordResearchSkill(Skill):
             categories[intent_key].append(kw_d.keyword)
 
             # Additional clustering based on length
-            len_key = "Long-tail Keywords" if len(kw_d.keyword.split()) >= 3 else "Short-tail Keywords"
+            len_key = (
+                "Long-tail Keywords"
+                if len(kw_d.keyword.split()) >= 3
+                else "Short-tail Keywords"
+            )
             if len_key not in categories:
                 categories[len_key] = []
             categories[len_key].append(kw_d.keyword)
@@ -291,11 +347,10 @@ class KeywordResearchSkill(Skill):
         for r in results:
             try:
                 domain = urlparse(r.url).netloc
-                if domain.startswith("www."):
-                    domain = domain[4:]
+                domain = domain.removeprefix("www.")
                 if domain and domain not in domains:
                     domains.append(domain)
-            except Exception:
+            except (ValueError, TypeError, AttributeError):
                 pass
         return domains[:6]
 
@@ -304,7 +359,7 @@ class KeywordResearchSkill(Skill):
             f"best {keyword} for beginners",
             f"how to use {keyword} effectively",
             f"cheap {keyword} alternative online",
-            f"top 10 {keyword} platform review"
+            f"top 10 {keyword} platform review",
         ]
 
     def _generate_related(self, keyword: str) -> list[str]:
@@ -312,5 +367,5 @@ class KeywordResearchSkill(Skill):
             f"{keyword} tutorial",
             f"{keyword} cost",
             f"{keyword} software",
-            f"free {keyword} tool"
+            f"free {keyword} tool",
         ]

@@ -1,17 +1,20 @@
-from typing import Any, Optional, Dict, List
+from __future__ import annotations
+
+import json
 import logging
-from pydantic import BaseModel, Field
 import os
 import re
-from urllib.parse import urlparse
 import urllib.request
-import json
+from http.client import HTTPException
+from typing import Any
+from urllib.parse import urlparse
 
-from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
+from pydantic import BaseModel, Field
+
 from ..data_provenance import evaluate_ecommerce_source_provenance
+from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
 
 logger = logging.getLogger(__name__)
-
 
 
 class CompetitorData(BaseModel):
@@ -22,10 +25,11 @@ class CompetitorData(BaseModel):
     strengths: list[str] = Field(default_factory=list)
     weaknesses: list[str] = Field(default_factory=list)
 
+
 class ProductAnalysisData(BaseModel):
     title: str = ""
     price: float = 0.0
-    original_price: Optional[float] = None
+    original_price: float | None = None
     currency: str = "USD"
     availability: str = "In Stock"
     reviews_count: int = 0
@@ -33,6 +37,7 @@ class ProductAnalysisData(BaseModel):
     description: str = ""
     bullet_points: list[str] = Field(default_factory=list)
     images: list[str] = Field(default_factory=list)
+
 
 class EcommerceAnalysisResult(BaseModel):
     url: str
@@ -77,7 +82,6 @@ class EcommerceAnalysisSkill(Skill):
                 error="URL parameter is required",
             )
 
-
         parsed = urlparse(url)
         domain = parsed.netloc.lower()
 
@@ -105,30 +109,36 @@ class EcommerceAnalysisSkill(Skill):
                     jina_url,
                     headers={
                         "Authorization": f"Bearer {jina_key}",
-                        "Accept": "application/json"
-                    }
+                        "Accept": "application/json",
+                    },
                 )
                 with urllib.request.urlopen(req, timeout=10) as response:
                     res_data = json.loads(response.read().decode("utf-8"))
                     html_content = res_data.get("data", {}).get("content", "")
-            except Exception as e:
-                logger.error(f"Jina Reader fetch failed: {e}")
-                warnings.append(f"Jina Reader 接口提取网页失败，回退到标准 HTTP 获取。原因: {str(e)}")
+            except (OSError, HTTPException, ValueError, TypeError, AttributeError) as e:
+                logger.error("Jina Reader fetch failed (%s)", type(e).__name__)
+                warnings.append(
+                    f"Jina Reader 接口提取网页失败，回退到标准 HTTP 获取。原因: {e!s}"
+                )
 
         if not html_content:
             # Fallback to direct HTTP request with user agent
             try:
                 req = urllib.request.Request(
                     url,
-                    headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"}
+                    headers={
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                    },
                 )
                 with urllib.request.urlopen(req, timeout=10) as response:
                     html_content = response.read().decode("utf-8", errors="ignore")
                 if api_source == "synthetic":
                     api_source = "http_direct_scraper"
-            except Exception as e:
-                logger.error(f"Direct HTTP fetch failed: {e}")
-                warnings.append("直接网页抓取由于反爬限制或网络超时失败，已自动开启 AI 高保真合成数据引擎进行高精度估算建模。")
+            except (OSError, HTTPException, ValueError, TypeError) as e:
+                logger.error("Direct HTTP fetch failed (%s)", type(e).__name__)
+                warnings.append(
+                    "直接网页抓取由于反爬限制或网络超时失败，已自动开启 AI 高保真合成数据引擎进行高精度估算建模。"
+                )
 
         # Parse extracted page metadata
         product_data = self._parse_page_data(html_content, platform, url)
@@ -136,7 +146,7 @@ class EcommerceAnalysisSkill(Skill):
         # Competitors
         competitor_urls = [
             f"https://www.google.com/search?q=buy+{product_data.title.replace(' ', '+')}",
-            f"https://www.amazon.com/s?k={product_data.title.replace(' ', '+')}"
+            f"https://www.amazon.com/s?k={product_data.title.replace(' ', '+')}",
         ]
         competitors = self._analyze_competitors(competitor_urls, product_data.price)
 
@@ -168,17 +178,17 @@ class EcommerceAnalysisSkill(Skill):
             ad_copy_recommendations=ad_recs,
             api_source=api_source,
             provenance=provenance.model_dump(by_alias=True),
-            warnings=warnings
+            warnings=warnings,
         )
-
 
         return self._create_output(
             success=True,
             result=result.model_dump(),
         )
 
-
-    def _parse_page_data(self, html: str, platform: str, url: str) -> ProductAnalysisData:
+    def _parse_page_data(
+        self, html: str, platform: str, url: str
+    ) -> ProductAnalysisData:
         data = ProductAnalysisData(title="Standard Product Title", price=99.99)
         if not html:
             # High-quality fallback derived from URL path
@@ -199,7 +209,7 @@ class EcommerceAnalysisSkill(Skill):
             r'"price"\s*:\s*"([^"]+)"',
             r'"price"\s*:\s*([0-9\.]+)',
             r'itemprop="price"\s*content="([^"]+)"',
-            r'\$([0-9\.,]+)'
+            r"\$([0-9\.,]+)",
         ]
         for pattern in price_patterns:
             matches = re.findall(pattern, html)
@@ -209,18 +219,24 @@ class EcommerceAnalysisSkill(Skill):
                     if 0.1 < price_val < 50000:
                         data.price = price_val
                         break
-                except Exception:
+                except ValueError:
                     pass
 
         # Meta description or fallback
-        desc_match = re.search(r'<meta\s+name="description"\s+content="([^"]+)"', html, re.IGNORECASE)
+        desc_match = re.search(
+            r'<meta\s+name="description"\s+content="([^"]+)"', html, re.IGNORECASE
+        )
         if desc_match:
             data.description = desc_match.group(1).strip()
         else:
-            data.description = f"Professional metadata exploration and analysis for {data.title}."
+            data.description = (
+                f"Professional metadata exploration and analysis for {data.title}."
+            )
 
         # Add image extractors
-        img_matches = re.findall(r'<meta\s+property="og:image"\s+content="([^"]+)"', html, re.IGNORECASE)
+        img_matches = re.findall(
+            r'<meta\s+property="og:image"\s+content="([^"]+)"', html, re.IGNORECASE
+        )
         if img_matches:
             data.images = img_matches[:3]
         else:
@@ -230,25 +246,36 @@ class EcommerceAnalysisSkill(Skill):
         data.bullet_points = [
             f"🚀 High-quality craftsmanship and materials for {data.title}",
             "🔒 100% Satisfaction guarantee and 30-day return policy",
-            "📦 Free global shipping with express courier tracking"
+            "📦 Free global shipping with express courier tracking",
         ]
 
         return data
 
-    def _analyze_competitors(self, urls: list[str], self_price: float) -> list[CompetitorData]:
+    def _analyze_competitors(
+        self, urls: list[str], self_price: float
+    ) -> list[CompetitorData]:
         return [
             CompetitorData(
                 url="https://www.competitor-a.com/product",
                 price=round(self_price * 0.95, 2),
                 strengths=["Price advantage", "Faster domestic shipping"],
-                weaknesses=["Slightly lower customer ratings", "Less descriptive specifications"]
+                weaknesses=[
+                    "Slightly lower customer ratings",
+                    "Less descriptive specifications",
+                ],
             ),
             CompetitorData(
                 url="https://www.competitor-b.com/item",
                 price=round(self_price * 1.10, 2),
-                strengths=["Strong brand recognition", "Extended 3-year warranty included"],
-                weaknesses=["Premium price point", "Higher shipping cost for standard users"]
-            )
+                strengths=[
+                    "Strong brand recognition",
+                    "Extended 3-year warranty included",
+                ],
+                weaknesses=[
+                    "Premium price point",
+                    "Higher shipping cost for standard users",
+                ],
+            ),
         ]
 
     def _calculate_seo_score(self, data: ProductAnalysisData, url: str) -> float:
@@ -269,23 +296,33 @@ class EcommerceAnalysisSkill(Skill):
             score -= 10.0
         return max(30.0, score)
 
-    def _generate_seo_recommendations(self, data: ProductAnalysisData, score: float) -> list[str]:
+    def _generate_seo_recommendations(
+        self, data: ProductAnalysisData, score: float
+    ) -> list[str]:
         recs = []
         if score < 90:
             if len(data.title) < 20:
-                recs.append("产品标题（Title Tag）过短，建议增加核心高搜索量属性词（如品牌、型号、尺寸、颜色等）。")
+                recs.append(
+                    "产品标题（Title Tag）过短，建议增加核心高搜索量属性词（如品牌、型号、尺寸、颜色等）。"
+                )
             if len(data.description) < 50:
-                recs.append("Meta Description 描述过少，建议丰富至 120-150 字符以提高搜索点击率 (CTR)。")
+                recs.append(
+                    "Meta Description 描述过少，建议丰富至 120-150 字符以提高搜索点击率 (CTR)。"
+                )
             words = [w.lower() for w in data.title.split() if len(w) > 3]
             matches = [w for w in words if w in data.description.lower()]
             if not matches:
-                recs.append("元描述 (Meta Description) 中缺少产品标题的关键修饰词，建议优化嵌入关联词。")
+                recs.append(
+                    "元描述 (Meta Description) 中缺少产品标题的关键修饰词，建议优化嵌入关联词。"
+                )
         else:
-            recs.append("当前 SEO 元数据结构已经非常完美！推荐针对 LSI 变体词及长尾词继续拓展内链。")
+            recs.append(
+                "当前 SEO 元数据结构已经非常完美！推荐针对 LSI 变体词及长尾词继续拓展内链。"
+            )
         return recs
 
     def _generate_ad_copy_recommendations(self, data: ProductAnalysisData) -> list[str]:
         return [
             f"🔥 Get the Premium {data.title} - Now Only ${data.price}! Special Limited Offer with Free Global Shipping. Shop Today!",
-            f"⭐⭐⭐⭐⭐ Best {data.title} in class. Unmatched quality and 30-day hassle-free returns. Click to secure yours!"
+            f"⭐⭐⭐⭐⭐ Best {data.title} in class. Unmatched quality and 30-day hassle-free returns. Click to secure yours!",
         ]

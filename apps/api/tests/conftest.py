@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 
 from apps.api.seo_ad_autopilot.config import Settings
-from apps.api.seo_ad_autopilot.skill_registry import SkillRegistry
 from apps.api.seo_ad_autopilot.service import WorkflowService
+from apps.api.seo_ad_autopilot.skill_registry import SkillRegistry
 
 
 @pytest.fixture()

@@ -10,7 +10,7 @@ Endpoints:
 from __future__ import annotations
 
 import time
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -131,6 +131,7 @@ async def discover_competitors(request: CompetitorDiscoverRequest) -> dict[str, 
     try:
         try:
             from ..competitor_discovery import CompetitorDiscovery
+
             discovery = CompetitorDiscovery()
             competitors = await discovery.find(
                 url=request.url,
@@ -139,6 +140,7 @@ async def discover_competitors(request: CompetitorDiscoverRequest) -> dict[str, 
             )
         except (ImportError, AttributeError):
             from ..agents import CompetitorAnalystAgent
+
             agent = CompetitorAnalystAgent()
             res = await agent.analyze(
                 url=request.url,

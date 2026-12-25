@@ -11,10 +11,9 @@ Phase 2 (GAP-011):
 from __future__ import annotations
 
 import json
-import os
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 SUPPORTED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ko", "de", "fr", "es", "pt", "ar"]
 
@@ -32,13 +31,13 @@ def _load_locale(locale: str) -> dict:
             data = json.loads(fp.read_text(encoding="utf-8"))
             _cache[locale] = data
             return data
-        except Exception:
+        except (OSError, ValueError):
             pass
     _cache[locale] = {}
     return {}
 
 
-def _get_nested(data: dict, key: str) -> Optional[str]:
+def _get_nested(data: dict, key: str) -> str | None:
     """Traverse nested dict with dot-notation key."""
     parts = key.split(".")
     obj = data
@@ -54,8 +53,8 @@ class Translator:
 
     def __init__(self, locale: str = "en") -> None:
         self.locale = locale if locale in SUPPORTED_LOCALES else "en"
-        self._data  = _load_locale(self.locale)
-        self._en    = _load_locale("en")
+        self._data = _load_locale(self.locale)
+        self._en = _load_locale("en")
 
     def translate(self, key: str, **kwargs: Any) -> str:
         """Return translated string for key, with optional template substitution."""
@@ -72,6 +71,7 @@ class Translator:
 
 
 # ── Module-level convenience functions ───────────────────────────────────────
+
 
 def set_locale(locale: str) -> None:
     """Set the current-context locale (ContextVar — per request/task)."""
@@ -91,10 +91,10 @@ def get_locale() -> str:
     return _locale_var.get()
 
 
-def get_translator(locale: Optional[str] = None) -> Translator:
+def get_translator(locale: str | None = None) -> Translator:
     return Translator(locale or get_locale())
 
 
-def t(key: str, locale: Optional[str] = None, **kwargs: Any) -> str:
+def t(key: str, locale: str | None = None, **kwargs: Any) -> str:
     """Global translate shorthand."""
     return get_translator(locale).translate(key, **kwargs)

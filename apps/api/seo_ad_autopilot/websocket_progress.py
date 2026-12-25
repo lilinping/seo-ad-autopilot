@@ -19,8 +19,9 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from contextlib import suppress
 from dataclasses import asdict, dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
@@ -31,14 +32,15 @@ _api_router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
 # ── Event model ───────────────────────────────────────────────────────────────
 
+
 @dataclass
 class ProgressEvent:
-    task_id:  str
-    event:    str                      # agent_started | agent_completed | debate_round | analysis_complete | error
-    percent:  int = 0
-    message:  str = ""
-    agent:    Optional[str] = None
-    data:     dict[str, Any] = field(default_factory=dict)
+    task_id: str
+    event: str  # agent_started | agent_completed | debate_round | analysis_complete | error
+    percent: int = 0
+    message: str = ""
+    agent: str | None = None
+    data: dict[str, Any] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
@@ -46,26 +48,27 @@ class ProgressEvent:
 
 # ── In-memory task registry ───────────────────────────────────────────────────
 
+
 class _TaskRegistry:
     """Thread-safe in-memory task registry with per-task asyncio queues."""
 
     def __init__(self) -> None:
-        self._tasks: dict[str, dict[str, Any]] = {}    # task_id → metadata
-        self._queues: dict[str, asyncio.Queue] = {}    # task_id → Queue[ProgressEvent]
+        self._tasks: dict[str, dict[str, Any]] = {}  # task_id → metadata
+        self._queues: dict[str, asyncio.Queue] = {}  # task_id → Queue[ProgressEvent]
 
     def create(self, task_id: str, url: str, params: dict[str, Any]) -> None:
         self._tasks[task_id] = {
             "task_id": task_id,
-            "url":     url,
-            "params":  params,
-            "status":  "queued",
+            "url": url,
+            "params": params,
+            "status": "queued",
             "percent": 0,
-            "result":  None,
-            "error":   None,
+            "result": None,
+            "error": None,
         }
         self._queues[task_id] = asyncio.Queue(maxsize=512)
 
-    def get(self, task_id: str) -> Optional[dict[str, Any]]:
+    def get(self, task_id: str) -> dict[str, Any] | None:
         return self._tasks.get(task_id)
 
     def update(self, task_id: str, **kwargs: Any) -> None:
@@ -96,15 +99,20 @@ registry = _TaskRegistry()
 
 # ── Analysis task runner ──────────────────────────────────────────────────────
 
+
 async def _run_analysis_task(task_id: str, url: str, params: dict[str, Any]) -> None:
     """Run the coordinator analysis pipeline and push progress events."""
     try:
         from .agents.coordinator import CoordinatorAgent
 
-        await registry.push(ProgressEvent(
-            task_id=task_id, event="agent_started", percent=5,
-            message=f"Analysis started for {url}",
-        ))
+        await registry.push(
+            ProgressEvent(
+                task_id=task_id,
+                event="agent_started",
+                percent=5,
+                message=f"Analysis started for {url}",
+            )
+        )
 
         coordinator = CoordinatorAgent()
 
@@ -121,13 +129,15 @@ async def _run_analysis_task(task_id: str, url: str, params: dict[str, Any]) -> 
                 result = await coro
                 completed += 1
                 pct = 5 + int(70 * completed / total)
-                await registry.push(ProgressEvent(
-                    task_id=task_id,
-                    event="agent_completed",
-                    percent=pct,
-                    message=f"Agent {idx + 1}/{total} completed",
-                    data={"agent_index": idx},
-                ))
+                await registry.push(
+                    ProgressEvent(
+                        task_id=task_id,
+                        event="agent_completed",
+                        percent=pct,
+                        message=f"Agent {idx + 1}/{total} completed",
+                        data={"agent_index": idx},
+                    )
+                )
                 return result
 
             wrapped = [_wrap(c, i) for i, c in enumerate(coros)]
@@ -135,7 +145,6 @@ async def _run_analysis_task(task_id: str, url: str, params: dict[str, Any]) -> 
 
         # Temporarily patch asyncio.gather within this task scope
         # (non-invasive: no global monkey-patching)
-        import sys
         # Save reference to patch
         old_gather = asyncio.gather
         asyncio.gather = _gather_with_progress
@@ -155,17 +164,21 @@ async def _run_analysis_task(task_id: str, url: str, params: dict[str, Any]) -> 
         # If there are debate rounds, emit debate_round events
         if hasattr(report, "debates") and report.debates:
             for debate in report.debates:
-                await registry.push(ProgressEvent(
-                    task_id=task_id,
-                    event="debate_round",
-                    percent=80,
-                    message=f"Debate round completed: {debate.topic}",
-                    data={
-                        "topic": debate.topic,
-                        "proposer": debate.proposer.value if hasattr(debate.proposer, "value") else str(debate.proposer),
-                        "consensus_score": debate.consensus_score,
-                    },
-                ))
+                await registry.push(
+                    ProgressEvent(
+                        task_id=task_id,
+                        event="debate_round",
+                        percent=80,
+                        message=f"Debate round completed: {debate.topic}",
+                        data={
+                            "topic": debate.topic,
+                            "proposer": debate.proposer.value
+                            if hasattr(debate.proposer, "value")
+                            else str(debate.proposer),
+                            "consensus_score": debate.consensus_score,
+                        },
+                    )
+                )
 
         registry.update(
             task_id,
@@ -173,31 +186,41 @@ async def _run_analysis_task(task_id: str, url: str, params: dict[str, Any]) -> 
             percent=100,
             result=report.to_dict(),
         )
-        await registry.push(ProgressEvent(
-            task_id=task_id, event="analysis_complete", percent=100,
-            message="Analysis complete",
-            data={"elapsed_sec": report.elapsed_sec},
-        ))
+        await registry.push(
+            ProgressEvent(
+                task_id=task_id,
+                event="analysis_complete",
+                percent=100,
+                message="Analysis complete",
+                data={"elapsed_sec": report.elapsed_sec},
+            )
+        )
 
     except Exception as exc:  # noqa: BLE001
         registry.update(task_id, status="error", error=str(exc))
-        await registry.push(ProgressEvent(
-            task_id=task_id, event="error", percent=0,
-            message=str(exc),
-        ))
+        await registry.push(
+            ProgressEvent(
+                task_id=task_id,
+                event="error",
+                percent=0,
+                message=str(exc),
+            )
+        )
 
 
 # ── Request / response models ─────────────────────────────────────────────────
 
+
 class CreateTaskRequest(BaseModel):
     url: str
-    agent_filter: Optional[list[str]] = None
+    agent_filter: list[str] | None = None
     dry_run: bool = False
     locale: str = "en"
     timeout_sec: int = 60
 
 
 # ── REST endpoints ────────────────────────────────────────────────────────────
+
 
 @_api_router.post("")
 async def create_task(request: CreateTaskRequest) -> dict[str, Any]:
@@ -228,6 +251,7 @@ async def get_task(task_id: str) -> dict[str, Any]:
 
 # ── WebSocket endpoint ────────────────────────────────────────────────────────
 
+
 @router.websocket("/analysis/{task_id}")
 async def ws_progress(websocket: WebSocket, task_id: str) -> None:
     """Stream real-time progress events for a running analysis task."""
@@ -235,7 +259,9 @@ async def ws_progress(websocket: WebSocket, task_id: str) -> None:
 
     task = registry.get(task_id)
     if not task:
-        await websocket.send_json({"event": "error", "message": f"Task {task_id!r} not found"})
+        await websocket.send_json(
+            {"event": "error", "message": f"Task {task_id!r} not found"}
+        )
         await websocket.close(code=4004)
         return
 
@@ -247,10 +273,8 @@ async def ws_progress(websocket: WebSocket, task_id: str) -> None:
     except WebSocketDisconnect:
         pass
     finally:
-        try:
+        with suppress(WebSocketDisconnect, OSError, RuntimeError):
             await websocket.close()
-        except Exception:
-            pass
 
 
 # Expose both routers for registration in app.py

@@ -2,15 +2,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import signal
 import threading
-import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any
 
 from apps.api.seo_ad_autopilot.models import WorkerRunOnceRequest, WorkerRunOnceResult
 from apps.api.seo_ad_autopilot.service import WorkflowService
@@ -31,7 +32,7 @@ def _safe_int(value: Any, fallback: int, minimum: int = 0) -> int:
 @dataclass
 class WorkerRuntimeState:
     started_at: str = field(default_factory=_utc_now_iso)
-    last_tick_at: Optional[str] = None
+    last_tick_at: str | None = None
     status: str = "starting"
     processed: int = 0
     enqueued: int = 0
@@ -39,7 +40,7 @@ class WorkerRuntimeState:
     skipped_duplicates: int = 0
     due_projects: int = 0
     failures: int = 0
-    last_error: Optional[str] = None
+    last_error: str | None = None
     targets: list[str] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -93,22 +94,61 @@ def _build_run_request(args: argparse.Namespace) -> WorkerRunOnceRequest:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="SEO-AD AutoPilot worker service")
-    parser.add_argument("--once", action="store_true", help="Process jobs once and exit.")
-    parser.add_argument("--interval", type=int, default=10, help="Polling interval in seconds.")
-    parser.add_argument("--max-iterations", type=int, default=0, help="Maximum loop iterations (0 means unlimited).")
-    parser.add_argument("--project-id", action="append", default=[], help="Target project id. Repeatable.")
-    parser.add_argument("--claim-limit", type=int, default=200, help="Worker claim limit per tick.")
-    parser.add_argument("--exclude-approved-tasks", action="store_true", help="Skip approved task deploy/monitor processing.")
-    parser.add_argument("--max-failures", type=int, default=0, help="Maximum tolerated run failures before exit (0 means unlimited).")
-    parser.add_argument("--health-host", default=os.getenv("SEO_AD_BOT_WORKER_HEALTH_HOST", "127.0.0.1"), help="Health server host.")
+    parser.add_argument(
+        "--once", action="store_true", help="Process jobs once and exit."
+    )
+    parser.add_argument(
+        "--interval", type=int, default=10, help="Polling interval in seconds."
+    )
+    parser.add_argument(
+        "--max-iterations",
+        type=int,
+        default=0,
+        help="Maximum loop iterations (0 means unlimited).",
+    )
+    parser.add_argument(
+        "--project-id",
+        action="append",
+        default=[],
+        help="Target project id. Repeatable.",
+    )
+    parser.add_argument(
+        "--claim-limit", type=int, default=200, help="Worker claim limit per tick."
+    )
+    parser.add_argument(
+        "--exclude-approved-tasks",
+        action="store_true",
+        help="Skip approved task deploy/monitor processing.",
+    )
+    parser.add_argument(
+        "--max-failures",
+        type=int,
+        default=0,
+        help="Maximum tolerated run failures before exit (0 means unlimited).",
+    )
+    parser.add_argument(
+        "--health-host",
+        default=os.getenv("SEO_AD_BOT_WORKER_HEALTH_HOST", "127.0.0.1"),
+        help="Health server host.",
+    )
     parser.add_argument(
         "--health-port",
         type=int,
-        default=_safe_int(os.getenv("SEO_AD_BOT_WORKER_HEALTH_PORT", "0"), 0, minimum=0),
+        default=_safe_int(
+            os.getenv("SEO_AD_BOT_WORKER_HEALTH_PORT", "0"), 0, minimum=0
+        ),
         help="Health server port (0 disables health endpoint).",
     )
-    parser.add_argument("--pid-file", default=str(os.getenv("SEO_AD_BOT_WORKER_PID_FILE", "")).strip(), help="Optional pid file path.")
-    parser.add_argument("--state-file", default=str(os.getenv("SEO_AD_BOT_WORKER_STATE_FILE", "")).strip(), help="Optional runtime state output path.")
+    parser.add_argument(
+        "--pid-file",
+        default=str(os.getenv("SEO_AD_BOT_WORKER_PID_FILE", "")).strip(),
+        help="Optional pid file path.",
+    )
+    parser.add_argument(
+        "--state-file",
+        default=str(os.getenv("SEO_AD_BOT_WORKER_STATE_FILE", "")).strip(),
+        help="Optional runtime state output path.",
+    )
     return parser
 
 
@@ -135,14 +175,18 @@ def _print_result(result: WorkerRunOnceResult) -> None:
             claimed=result.claimed,
             skipped=result.skipped_duplicates,
             due=result.due_projects,
-            targets=",".join(result.target_project_ids) if result.target_project_ids else "all",
+            targets=",".join(result.target_project_ids)
+            if result.target_project_ids
+            else "all",
         )
     )
 
 
-def _create_health_server(host: str, port: int, state: WorkerRuntimeState) -> ThreadingHTTPServer:
+def _create_health_server(
+    host: str, port: int, state: WorkerRuntimeState
+) -> ThreadingHTTPServer:
     class _Handler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             payload = state.snapshot()
             if self.path == "/healthz":
                 code = 200 if payload.get("status") in {"running", "starting"} else 503
@@ -158,7 +202,7 @@ def _create_health_server(host: str, port: int, state: WorkerRuntimeState) -> Th
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
+        def log_message(self, format: str, *args: Any) -> None:
             return
 
     return ThreadingHTTPServer((host, int(port)), _Handler)
@@ -173,12 +217,16 @@ def run_service(args: argparse.Namespace, service: WorkflowService) -> int:
         _persist_text(args.pid_file, str(os.getpid()))
     _persist_state(args.state_file, runtime_state)
 
-    health_server: Optional[ThreadingHTTPServer] = None
-    health_thread: Optional[threading.Thread] = None
+    health_server: ThreadingHTTPServer | None = None
+    health_thread: threading.Thread | None = None
     health_port = _safe_int(args.health_port, 0, minimum=0)
     if health_port > 0:
-        health_server = _create_health_server(str(args.health_host), health_port, runtime_state)
-        health_thread = threading.Thread(target=health_server.serve_forever, daemon=True)
+        health_server = _create_health_server(
+            str(args.health_host), health_port, runtime_state
+        )
+        health_thread = threading.Thread(
+            target=health_server.serve_forever, daemon=True
+        )
         health_thread.start()
 
     def _shutdown(signum: int, _frame: Any) -> None:
@@ -211,6 +259,14 @@ def run_service(args: argparse.Namespace, service: WorkflowService) -> int:
                 _persist_state(args.state_file, runtime_state)
                 _print_result(result)
             except Exception as exc:
+                logging.getLogger(__name__).error(
+                    "Task execution failed",
+                    exc_info=(
+                        RuntimeError,
+                        RuntimeError(type(exc).__name__),
+                        exc.__traceback__,
+                    ),
+                )
                 runtime_state.mark_failure(str(exc))
                 _persist_state(args.state_file, runtime_state)
                 if max_failures and runtime_state.failures >= max_failures:

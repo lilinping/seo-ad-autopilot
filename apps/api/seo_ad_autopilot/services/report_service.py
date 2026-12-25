@@ -1,4 +1,5 @@
 """Report service for assembling lightweight structured reports."""
+
 from __future__ import annotations
 
 import time
@@ -24,4 +25,6 @@ class ReportService:
             "section_count": len(sections),
             "format": kwargs.get("format", "json"),
         }
-        return service_result("report", True, result, execution_time_ms=int((time.time() - start) * 1000))
+        return service_result(
+            "report", True, result, execution_time_ms=int((time.time() - start) * 1000)
+        )

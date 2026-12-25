@@ -19,18 +19,17 @@ from __future__ import annotations
 import os
 import uuid
 from contextvars import ContextVar
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 
-
 # ── Context var ───────────────────────────────────────────────────────────────
 
 _tenant_id_var: ContextVar[str] = ContextVar("tenant_id", default="")
-_tenant_meta_var: ContextVar[dict] = ContextVar("tenant_meta", default={})
+_tenant_meta_var: ContextVar[dict] = ContextVar("tenant_meta")
 
 
 def get_tenant_id() -> str:
@@ -40,16 +39,17 @@ def get_tenant_id() -> str:
 
 def get_tenant_meta() -> dict:
     """Return current tenant metadata dict."""
-    return _tenant_meta_var.get()
+    return _tenant_meta_var.get({})
 
 
-def set_tenant(tenant_id: str, meta: Optional[dict] = None) -> None:
+def set_tenant(tenant_id: str, meta: dict | None = None) -> None:
     """Explicitly set tenant context (useful for background tasks)."""
     _tenant_id_var.set(tenant_id)
     _tenant_meta_var.set(meta or {})
 
 
 # ── Tenant model ──────────────────────────────────────────────────────────────
+
 
 class Tenant:
     """Workspace/tenant metadata."""
@@ -58,39 +58,40 @@ class Tenant:
         self,
         tenant_id: str,
         name: str = "",
-        plan: str = "free",       # free | pro | enterprise
+        plan: str = "free",  # free | pro | enterprise
         rate_limit_multiplier: float = 1.0,
-        allowed_agents: Optional[list[str]] = None,
-        custom_rules: Optional[dict] = None,
+        allowed_agents: list[str] | None = None,
+        custom_rules: dict | None = None,
         locale: str = "en",
     ) -> None:
-        self.tenant_id             = tenant_id
-        self.name                  = name
-        self.plan                  = plan
+        self.tenant_id = tenant_id
+        self.name = name
+        self.plan = plan
         self.rate_limit_multiplier = rate_limit_multiplier
-        self.allowed_agents        = allowed_agents       # None = all agents allowed
-        self.custom_rules          = custom_rules or {}
-        self.locale                = locale
+        self.allowed_agents = allowed_agents  # None = all agents allowed
+        self.custom_rules = custom_rules or {}
+        self.locale = locale
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "tenant_id":             self.tenant_id,
-            "name":                  self.name,
-            "plan":                  self.plan,
+            "tenant_id": self.tenant_id,
+            "name": self.name,
+            "plan": self.plan,
             "rate_limit_multiplier": self.rate_limit_multiplier,
-            "allowed_agents":        self.allowed_agents,
-            "locale":                self.locale,
+            "allowed_agents": self.allowed_agents,
+            "locale": self.locale,
         }
 
 
 # ── In-memory tenant registry (replace with DB for production) ────────────────
+
 
 class TenantRegistry:
     """In-memory tenant store. Replace with async DB lookup in production."""
 
     def __init__(self) -> None:
         self._tenants: dict[str, Tenant] = {}
-        self._api_keys: dict[str, str] = {}   # api_key → tenant_id
+        self._api_keys: dict[str, str] = {}  # api_key → tenant_id
 
         # Default system tenant for single-tenant / no-auth deployments
         system_tenant = Tenant(
@@ -104,13 +105,13 @@ class TenantRegistry:
     def register(self, tenant: Tenant) -> None:
         self._tenants[tenant.tenant_id] = tenant
 
-    def get(self, tenant_id: str) -> Optional[Tenant]:
+    def get(self, tenant_id: str) -> Tenant | None:
         return self._tenants.get(tenant_id)
 
     def register_api_key(self, api_key: str, tenant_id: str) -> None:
         self._api_keys[api_key] = tenant_id
 
-    def resolve_api_key(self, api_key: str) -> Optional[str]:
+    def resolve_api_key(self, api_key: str) -> str | None:
         return self._api_keys.get(api_key)
 
     def create(
@@ -120,7 +121,7 @@ class TenantRegistry:
         **kwargs: Any,
     ) -> Tenant:
         tenant_id = str(uuid.uuid4())
-        tenant    = Tenant(tenant_id=tenant_id, name=name, plan=plan, **kwargs)
+        tenant = Tenant(tenant_id=tenant_id, name=name, plan=plan, **kwargs)
         self.register(tenant)
         return tenant
 
@@ -134,12 +135,13 @@ registry = TenantRegistry()
 
 # ── Tenant resolution helpers ─────────────────────────────────────────────────
 
-def _resolve_from_header(request: Request) -> Optional[str]:
+
+def _resolve_from_header(request: Request) -> str | None:
     """Extract tenant ID from X-Tenant-ID header."""
     return request.headers.get("X-Tenant-ID")
 
 
-def _resolve_from_api_key(request: Request) -> Optional[str]:
+def _resolve_from_api_key(request: Request) -> str | None:
     """Resolve tenant from X-API-Key or Authorization: Bearer <api_key> header."""
     # X-API-Key header
     api_key = request.headers.get("X-API-Key")
@@ -156,20 +158,33 @@ def _resolve_from_api_key(request: Request) -> Optional[str]:
             return tenant_id
         # Try as JWT sub-claim (simplified — replace with proper JWT validation)
         try:
-            import base64, json as _json
+            import base64
+            import json as _json
+
             payload_b64 = token.split(".")[1]
             # Add padding
             payload_b64 += "=" * (-len(payload_b64) % 4)
             payload = _json.loads(base64.urlsafe_b64decode(payload_b64))
             return payload.get("tenant_id") or payload.get("sub")
-        except Exception:
-            pass
+        except (ValueError, AttributeError, TypeError):
+            return None
 
     return None
 
 
-_MULTI_TENANT_ENABLED = os.getenv("MULTI_TENANT", "false").lower() in ("1", "true", "yes")
-_BYPASS_PATHS = {"/health", "/healthz", "/ready", "/docs", "/openapi.json", "/api/health"}
+_MULTI_TENANT_ENABLED = os.getenv("MULTI_TENANT", "false").lower() in (
+    "1",
+    "true",
+    "yes",
+)
+_BYPASS_PATHS = {
+    "/health",
+    "/healthz",
+    "/ready",
+    "/docs",
+    "/openapi.json",
+    "/api/health",
+}
 
 
 class TenantMiddleware(BaseHTTPMiddleware):
@@ -213,10 +228,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
                 _tenant_meta_var.reset(meta_token)
 
         # Multi-tenant: resolve tenant ID
-        tenant_id = (
-            _resolve_from_header(request)
-            or _resolve_from_api_key(request)
-        )
+        tenant_id = _resolve_from_header(request) or _resolve_from_api_key(request)
 
         if not tenant_id:
             return JSONResponse(
@@ -237,7 +249,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
                 },
             )
 
-        token      = _tenant_id_var.set(tenant_id)
+        token = _tenant_id_var.set(tenant_id)
         meta_token = _tenant_meta_var.set(tenant.to_dict())
         try:
             response = await call_next(request)

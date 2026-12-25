@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Iterable, Optional
 
 from .config import get_settings
 from .models import SkillDefinition, WorkspacePolicy
@@ -15,11 +14,14 @@ class SkillRegistry:
         self._by_id = {skill.skill_id: skill for skill in skills}
 
     @classmethod
-    def load(cls, path: Optional[Path] = None) -> "SkillRegistry":
+    def load(cls, path: Path | None = None) -> SkillRegistry:
         registry_path = path or get_settings().skill_registry_path
         if registry_path.exists():
             payload = json.loads(registry_path.read_text(encoding="utf-8"))
-            skills = [SkillDefinition.model_validate(entry) for entry in payload.get("skills", [])]
+            skills = [
+                SkillDefinition.model_validate(entry)
+                for entry in payload.get("skills", [])
+            ]
             if skills:
                 return cls(skills)
         return cls(cls._builtin_skills())
@@ -167,29 +169,121 @@ class SkillRegistry:
             },
         ]
         skill_map = {
-            "read/site-sniffer": dict(is_destructive=False, required_approval=False, rollback_supported=False),
-            "read/page-snapshotter": dict(is_destructive=False, required_approval=False, rollback_supported=False),
-            "seo/style-extractor": dict(is_destructive=False, required_approval=True, rollback_supported=False),
-            "seo/content-opportunity-finder": dict(is_destructive=False, required_approval=True, rollback_supported=False),
-            "seo/adaptive-component-generator": dict(is_destructive=False, required_approval=True, rollback_supported=True),
-            "seo/technical-seo-patcher": dict(is_destructive=True, required_approval=True, rollback_supported=True),
-            "seo/schema-builder": dict(is_destructive=False, required_approval=True, rollback_supported=True),
-            "seo/internal-link-builder": dict(is_destructive=False, required_approval=True, rollback_supported=True),
-            "ad/ad-slot-auditor": dict(is_destructive=False, required_approval=True, rollback_supported=False),
-            "ad/provider-integrator": dict(is_destructive=False, required_approval=True, rollback_supported=True),
-            "ad/ad-wrapper-renderer": dict(is_destructive=True, required_approval=True, rollback_supported=True),
-            "ad/ad-telemetry-binder": dict(is_destructive=False, required_approval=True, rollback_supported=True),
-            "deploy/github-pr-creator": dict(is_destructive=True, required_approval=True, rollback_supported=True),
-            "deploy/cms-plugin-applier": dict(is_destructive=True, required_approval=True, rollback_supported=True),
-            "deploy/universal-script-injector": dict(is_destructive=True, required_approval=True, rollback_supported=True),
-            "deploy/rollback-executor": dict(is_destructive=True, required_approval=True, rollback_supported=True),
-            "observe/monitoring-binder": dict(is_destructive=False, required_approval=False, rollback_supported=False),
-            "observe/alert-router": dict(is_destructive=False, required_approval=False, rollback_supported=False),
-            "seo/dataforseo-keyword-research": dict(is_destructive=False, required_approval=False, rollback_supported=False),
-            "seo/ahrefs-site-explorer": dict(is_destructive=False, required_approval=False, rollback_supported=False),
-            "seo/ahrefs-keyword-explorer": dict(is_destructive=False, required_approval=False, rollback_supported=False),
-            "ecommerce/amazon-ads-reporter-v2": dict(is_destructive=False, required_approval=False, rollback_supported=False),
-            "ecommerce/amazon-ads-node-reporter": dict(is_destructive=False, required_approval=False, rollback_supported=False),
+            "read/site-sniffer": {
+                "is_destructive": False,
+                "required_approval": False,
+                "rollback_supported": False,
+            },
+            "read/page-snapshotter": {
+                "is_destructive": False,
+                "required_approval": False,
+                "rollback_supported": False,
+            },
+            "seo/style-extractor": {
+                "is_destructive": False,
+                "required_approval": True,
+                "rollback_supported": False,
+            },
+            "seo/content-opportunity-finder": {
+                "is_destructive": False,
+                "required_approval": True,
+                "rollback_supported": False,
+            },
+            "seo/adaptive-component-generator": {
+                "is_destructive": False,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "seo/technical-seo-patcher": {
+                "is_destructive": True,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "seo/schema-builder": {
+                "is_destructive": False,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "seo/internal-link-builder": {
+                "is_destructive": False,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "ad/ad-slot-auditor": {
+                "is_destructive": False,
+                "required_approval": True,
+                "rollback_supported": False,
+            },
+            "ad/provider-integrator": {
+                "is_destructive": False,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "ad/ad-wrapper-renderer": {
+                "is_destructive": True,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "ad/ad-telemetry-binder": {
+                "is_destructive": False,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "deploy/github-pr-creator": {
+                "is_destructive": True,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "deploy/cms-plugin-applier": {
+                "is_destructive": True,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "deploy/universal-script-injector": {
+                "is_destructive": True,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "deploy/rollback-executor": {
+                "is_destructive": True,
+                "required_approval": True,
+                "rollback_supported": True,
+            },
+            "observe/monitoring-binder": {
+                "is_destructive": False,
+                "required_approval": False,
+                "rollback_supported": False,
+            },
+            "observe/alert-router": {
+                "is_destructive": False,
+                "required_approval": False,
+                "rollback_supported": False,
+            },
+            "seo/dataforseo-keyword-research": {
+                "is_destructive": False,
+                "required_approval": False,
+                "rollback_supported": False,
+            },
+            "seo/ahrefs-site-explorer": {
+                "is_destructive": False,
+                "required_approval": False,
+                "rollback_supported": False,
+            },
+            "seo/ahrefs-keyword-explorer": {
+                "is_destructive": False,
+                "required_approval": False,
+                "rollback_supported": False,
+            },
+            "ecommerce/amazon-ads-reporter-v2": {
+                "is_destructive": False,
+                "required_approval": False,
+                "rollback_supported": False,
+            },
+            "ecommerce/amazon-ads-node-reporter": {
+                "is_destructive": False,
+                "required_approval": False,
+                "rollback_supported": False,
+            },
         }
         skills: list[SkillDefinition] = []
         for entry in entries:
@@ -208,7 +302,10 @@ class SkillRegistry:
                     is_destructive=meta["is_destructive"],
                     required_approval=meta["required_approval"],
                     rollback_supported=meta["rollback_supported"],
-                    observability={"events": ["start", "finish", "error"], "fields": ["latency_ms"]},
+                    observability={
+                        "events": ["start", "finish", "error"],
+                        "fields": ["latency_ms"],
+                    },
                     failure_contract="Return a safe no-op and explain the missing signal.",
                 )
             )
@@ -218,7 +315,7 @@ class SkillRegistry:
     def skills(self) -> list[SkillDefinition]:
         return list(self._skills)
 
-    def get(self, skill_id: str) -> Optional[SkillDefinition]:
+    def get(self, skill_id: str) -> SkillDefinition | None:
         return self._by_id.get(skill_id)
 
     def by_suite(self, suite: str) -> list[SkillDefinition]:
