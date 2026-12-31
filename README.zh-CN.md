@@ -1,8 +1,16 @@
 # SEO-AD AutoPilot 中文使用指南
 
-[English](README.md) · [示例输入](examples/placements.json) · [启动控制台](#快速开始) · [技能目录](#技能目录) · [接口](#接口速查)
+**SEO-AD AutoPilot 帮网站运营者找出影响搜索收录的问题，挑选不妨碍用户操作的广告位。** 修改前能预览页面变化，再决定是否上线。
 
-**商店想在选购指南里加赞助内容，怎样避开注册和支付区？** 改模板前先查一遍。示例会在文章里留出一个值得检查的位置，结账页则整页不投。完整工作台还可以帮编辑判断哪些搜索问题值得先修、比对预览并追踪审批后的改动。
+[English](README.md) · [看工作台截图](docs/audit-screenshots/10-project-workspace-fixed.png) · [本地启动](#快速开始) · [技能目录](#技能目录) · [接口说明](#接口速查)
+
+| 遇到的问题 | 工作台怎么帮你 |
+| --- | --- |
+| 页面已经发布，搜索引擎却找不到 | 检查标题、链接和抓取设置，找出可能影响收录的页面。 |
+| 加了广告，担心挡住注册或付款 | 查看建议位置，以及哪些区域应该避开、为什么。 |
+| 不清楚批准后会改动哪里 | 并排查看原页面和修改后的 HTML，再到[审批页](docs/audit-screenshots/07-approvals-fixed.png)决定是否通过。启用自动部署后，批准可能直接触发上线。 |
+
+[两个示例页面的数据](examples/placements.json) · [Google 搜索优化入门指南](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=zh-cn)
 
 ## 在本地试一次
 

@@ -1,8 +1,16 @@
 # SEO-AD AutoPilot
 
-[简体中文](README.zh-CN.md) · [Example input](examples/placements.json) · [Run the console](#quick-start) · [Skill directory](#skill-directory) · [API](#api-reference)
+**SEO-AD AutoPilot helps website teams find search visibility problems and choose where ads can appear without getting in the way.** Preview the proposed changes together and decide which ones to publish.
 
-**Can a store sponsor its buying guide while keeping sign-up and payment clear?** Review a proposed layout before changing the template. The sample leaves one place to inspect in the article and none at checkout. The full workspace also helps editors prioritize search fixes, compare previews and track approved changes.
+[简体中文](README.zh-CN.md) · [See the workspace](docs/audit-screenshots/10-project-workspace-fixed.png) · [Run locally](#quick-start) · [Skill directory](#skill-directory) · [API](#api-reference)
+
+| What you need to decide | What the workspace shows |
+| --- | --- |
+| Why might a page be missing from search results? | Inspect titles, links and settings that can prevent a search engine from crawling or indexing the page. |
+| Where could an ad interrupt a purchase or sign-up? | Review suggested placements and see why sensitive areas should be left alone. |
+| What will change if I approve this? | Compare the original and proposed HTML side by side. Check the [approval screen](docs/audit-screenshots/07-approvals-fixed.png) before you decide. With automatic deployment enabled, approval can publish the change. |
+
+[Try two sample pages](examples/placements.json) · [Google's SEO Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
 
 ## Try a local review
 
