@@ -97,6 +97,21 @@ Compare projects and inspect individual tasks, bulk approvals, previews, visual 
 
 [Search adapters](apps/api/seo_ad_autopilot/search_engines/) cover search and AI discovery. [Ad platform modules](apps/api/seo_ad_autopilot/ad_platforms/) describe network options. GitHub, CMS, script delivery, analytics, notifications and model providers depend on configuration and authorization. Inspect provider status, sample flags and missing fields before relying on a result. External requests can use paid quota.
 
+## Keeping ads out of a sign-up form
+
+We ran the offline review twice on the [same sample article](examples/placements.json#L2-L12). Only the selector describing the sign-up area changed. The sidebar stayed excluded.
+
+| Sign-up area in the snapshot | Ad placements flagged for review |
+| --- | --- |
+| Before · generic `.panel` | Article body and sign-up area |
+| After · specific `.signup-form` | Article body only. The reviewer excludes the form as `Lead generation form`. |
+
+Both runs say `proceed` because the article body (`.post-content`) remains a candidate. Check the individual placements before approving an ad. This comparison covers recommendations only. No ad ran and no sign-up rate was measured.
+
+[See the demo output](#try-a-local-review) · [View the sample workspace](docs/audit-screenshots/10-project-workspace-fixed.png)
+
+To reproduce the first row, replace `.signup-form` with `.panel` in a copy of the sample and run the same command on that copy. The original file gives the second row.
+
 ## Quick Start
 
 ### Prerequisites

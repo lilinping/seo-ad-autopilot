@@ -87,6 +87,21 @@ python -m unittest -v apps.api.tests.test_smoke_unittest.SmokeWorkflowTests.test
 - **控制台**　对比项目，检查单项任务、批量审批、预览、视觉回归和告警。部署失败时先看失败码及可撤回性。实际恢复还要到目标端核实。
 - **集成**　[搜索适配器](apps/api/seo_ad_autopilot/search_engines/)覆盖搜索和 AI 检索，[广告模块](apps/api/seo_ad_autopilot/ad_platforms/)列出渠道选项。GitHub、CMS、脚本投递、分析、通知和模型服务依赖配置与授权。检查服务状态、模拟标志和缺失字段。外部调用可能消耗付费额度。
 
+## 怎样让广告避开注册表单
+
+我们对[同一篇示例文章](examples/placements.json#L2-L12)做了两次离线检查，只改了快照中标识注册区的选择器。两次都排除了侧栏。
+
+| 快照怎样标识注册区 | 哪些位置会被列为广告候选 |
+| --- | --- |
+| 修改前 · 只写 `.panel` | 正文和注册区都进入候选名单 |
+| 修改后 · 明确写成 `.signup-form` | 只剩正文。程序识别出注册表单并排除，理由为 `Lead generation form` |
+
+两次整页结果都是 `proceed`，因为正文（`.post-content`）仍可供复核。决定放广告前，要逐项看候选位置。这次对比只验证了推荐位置的变化，没有投放广告或测量注册率。
+
+[看演示输出](#在本地试一次) · [看示例工作台](docs/audit-screenshots/10-project-workspace-fixed.png)
+
+要复现第一行，复制示例文件，把 `.signup-form` 换成 `.panel`，用上面的命令检查副本。检查原文件即可复现第二行。
+
 ## 快速开始
 
 按 CI 使用 Python 3.11，另备 Node.js 18+ 与 [package.json](package.json) 固定的 pnpm 10.32.1。[pyproject.toml](pyproject.toml) 声明的 Python 下限为 3.9。默认队列使用内存，可选 Redis。以下命令从干净的仓库副本开始。
