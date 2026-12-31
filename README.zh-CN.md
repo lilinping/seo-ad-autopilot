@@ -1,16 +1,58 @@
 # SEO-AD AutoPilot 中文使用指南
 
-**SEO-AD AutoPilot 帮网站运营者找出影响搜索收录的问题，挑选不妨碍用户操作的广告位。** 修改前能预览页面变化，再决定是否上线。
+**站长想让人从搜索结果找到正确的页面，也要让访客能顺利阅读、注册或购买。** SEO-AD AutoPilot 把搜索优化和广告位置检查放在同一个工作台。编辑和开发者能看到哪些页面难以抓取、哪里不适合放广告，以及拟议的修改会怎样影响页面。
 
-[English](README.md) · [看工作台截图](docs/audit-screenshots/10-project-workspace-fixed.png) · [本地启动](#快速开始) · [技能目录](#技能目录) · [接口说明](#接口速查)
+给出网址和目标，你可以拿到带页面依据的检查报告、广告位置建议和修改前后的 HTML 对照。接好发布渠道后，可以审批改动、追踪发布结果，并在渠道支持时回退。
 
-| 遇到的问题 | 工作台怎么帮你 |
+[English](README.md) · [试用视频工坊的单片链接](https://video.morain.xin/?workId=case-ferry24-night#works) · [看工作台截图](docs/audit-screenshots/10-project-workspace-fixed.png) · [本地启动](#快速开始) · [技能目录](#技能目录) · [接口说明](#接口速查)
+
+## 怎样交给助手
+
+| 站长要做的决定 | 在工作台里看什么 |
 | --- | --- |
-| 页面已经发布，搜索引擎却找不到 | 检查标题、链接和抓取设置，找出可能影响收录的页面。 |
-| 加了广告，担心挡住注册或付款 | 查看建议位置，以及哪些区域应该避开、为什么。 |
-| 不清楚批准后会改动哪里 | 并排查看原页面和修改后的 HTML，再到[审批页](docs/audit-screenshots/07-approvals-fixed.png)决定是否通过。启用自动部署后，批准可能直接触发上线。 |
+| 搜索引擎能找到这篇文章、看懂它写什么吗？ | 对照原页面检查网页标题、站内链接和可能妨碍抓取或收录的设置。 |
+| 广告会不会挡住注册或付款？ | 逐项看哪些位置可以考虑、哪些被排除以及原因。没有合适的位置，就整页不放广告。 |
+| 批准后会发生什么？ | 并排看原始和拟改的 HTML，核对警告和发布目标，再到[审批页](docs/audit-screenshots/07-approvals-fixed.png)做决定。批准可能直接触发部署。 |
 
-[两个示例页面的数据](examples/placements.json) · [Google 搜索优化入门指南](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=zh-cn)
+**先查一页。** 安装后，建项目时写明网址、目标和要检查的页面。同步项目生成任务，先确认报告用的是实际抓取结果还是示例数据。交给助手时可以这样说。
+
+> 检查本地示例中的一个页面。找出一处可能影响收录的问题，列出依据和改法。标出哪些位置放广告会影响订阅，说明怎么复测、怎么撤回。只做预览，不发布。
+
+**哪些还要自己核实？** 项目希望把改动一直跟到上线、监测和必要时的撤回。目前不同发布渠道要分别配置和授权。批准前先确认渠道支持这次修改和撤回，操作后核对服务商回执和目标页面。排名、流量和订阅变化都要另查实际数据。
+
+[功能覆盖与验收说明](docs/功能完善与验收说明.md)
+
+**实际应用**　[视频工坊](https://video.morain.xin/#works)原来复制的是列表地址，重开后可能换片。检查发现缺少带片号的链接。用[《断后》专属链接](https://video.morain.xin/?workId=case-ferry24-night#works)重开，手机和桌面都能看到正确的首片，咨询表单也带对了片名。
+
+试用时看到片名就停下，避免提交真实咨询。自动生成链接只在本地验证过，收录、流量和成交变化未知。
+
+## 架构与功能
+
+| 层级 | 用途 |
+| --- | --- |
+| [Next.js 控制台](apps/web/) | 项目总览、策略、审批队列、验收和设置 |
+| [FastAPI](apps/api/seo_ad_autopilot/app.py) 和[工作流服务](apps/api/seo_ad_autopilot/service.py) | 项目配置、报告、策略、任务、部署历史和撤回 |
+| [后台任务](apps/worker/)和[连接器](apps/api/seo_ad_autopilot/connectors.py) | 队列、服务商调用和交付证据 |
+| [视觉比对](apps/visual_farm/)和[边缘服务](apps/runtime_edge/) | 比较页面截图，按保存的路由版本分发请求 |
+
+- **分析流程**　通过 HTTP 或配置好的浏览器读取网页的元数据、各级标题、链接和图片。检查抓取条件、结构化数据、搜索可见性和遗漏的选题。对照原页查看修改建议，判断哪些位置适合广告、哪些该排除。
+- **控制台**　对比项目，打开任务预览，检查排版有没有意外变化。支持单项和批量审批，也能查看告警。部署失败时先查失败码和撤回条件，撤回后再到目标页面确认是否恢复。
+- **集成**　[搜索适配器](apps/api/seo_ad_autopilot/search_engines/)覆盖搜索和 AI 检索，[广告模块](apps/api/seo_ad_autopilot/ad_platforms/)列出渠道选项。GitHub、CMS、脚本投递、分析、通知和模型服务依赖配置与授权。使用结果前，先看哪些服务已经连通、哪些数据来自模拟、哪些字段还缺。外部调用可能消耗付费额度。
+
+## 怎样让广告避开注册表单
+
+我们用一篇罗勒换盆指南的示例页，在本地分别跑了两项检查。搜索检查用一份示例页面记录，广告检查用仓库里的[示例文章布局](examples/placements.json#L2-L12)。每项只改一个输入。
+
+| 检查项 | 修改前 | 修改后 |
+| --- | --- | --- |
+| 搜索 | 正文有大标题，浏览器标签页用的网页标题（`<title>`）却为空。报告提示缺少标题标签。 | 把网页标题填为 `How to Repot Basil`（罗勒怎么换盆），这条提示消失了。缺少实际抓取证据的提醒仍在。 |
+| 广告 | 只用 `.panel` 标识订阅区，正文和订阅区都进了候选名单。 | 改用 `.signup-form`，程序以 `Lead generation form`（收集用户信息的表单）为由排除订阅区，只剩正文（`.post-content`）。 |
+
+**正文大标题可以保留。** 补上网页标题后，在浏览器标签页里核对。订阅表单里不放广告，正文的候选位置再用手机看一遍。两次广告检查都排除了侧栏，也都返回 `proceed`，因为正文一直在候选名单里。只有展开位置清单，才能看出订阅区的变化。
+
+[看演示输出](#在本地试一次) · [看示例工作台](docs/audit-screenshots/10-project-workspace-fixed.png)
+
+复现广告对比时，先用下方命令检查原文件，看到的就是修改后结果。再复制一份，把 `.signup-form` 换成 `.panel`，用同一命令检查副本，就能看到修改前结果。这条命令只查广告位。两项检查都没有改站、投放广告或测量收录、流量和注册率。
 
 ## 在本地试一次
 
@@ -31,9 +73,11 @@ checkout  no_ads
   No eligible block remained in the supplied snapshot.
 ```
 
-**自己改一次结果。** 复制 JSON 文件，把文章的 `exclude_selectors` 改成 `[".sidebar", ".post-content"]`，将命令末尾的路径换成副本再运行。两页都会返回 `no_ads`。
+文章页还有一处可以复核。结账页只提供了购买按钮和付款表单，两个位置都要避开，所以结果是 `no_ads`。
 
-`proceed` 表示有位置值得人工复核。分数来自输入的布局信息。程序只在提供的选择器字符串中查找匹配片段，需把关键的上层区域也写进选择器。实际页面、平台规则和流量数据还要单独核实。缺少页面元素或选择器为空会中止检查并返回非零退出码。仅有网址无法判断广告位置。
+**如果正文也不想放广告呢？** 复制 JSON 文件，把文章的 `exclude_selectors` 改成 `[".sidebar", ".post-content"]`，将命令末尾的路径换成副本再运行。两页都会返回 `no_ads`。
+
+`proceed` 表示有位置值得人工复核。分数来自输入的布局信息。选择器是用来标识页面元素的文字。程序只匹配这段文字，所以元素如果在表单或付款区里，选择器也要写明它所在的区域。实际页面、平台规则和流量数据还要单独核实。缺少页面元素或选择器为空会中止检查并返回非零退出码。仅有网址无法判断广告位置。
 
 <details>
 <summary>比较两处位置的得分，再看整页禁投的例子</summary>
@@ -66,41 +110,7 @@ python -m unittest -v apps.api.tests.test_smoke_unittest.SmokeWorkflowTests.test
 
 </details>
 
-## 怎样交给助手
-
-> 只检查本地示例中的一个页面。找出一个影响收录的问题，列出页面证据、拟改内容、复测方法和撤回步骤。不要发布。
-
-项目保存网址、目标和待查页面。同步后会生成任务。对照基线和预览，检查警告以及渠道是否支持交付和撤回。启用自动部署时，批准可能直接触发部署。认定上线前要核对目标页面和渠道回执。
-
-[功能覆盖与验收说明](docs/功能完善与验收说明.md)
-
-## 架构与功能
-
-| 层级 | 用途 |
-| --- | --- |
-| [Next.js 控制台](apps/web/) | 项目总览、策略、审批队列、验收和设置 |
-| [FastAPI](apps/api/seo_ad_autopilot/app.py) 和[工作流服务](apps/api/seo_ad_autopilot/service.py) | 收件、报告、策略、任务、部署历史和撤回 |
-| [后台任务](apps/worker/)和[连接器](apps/api/seo_ad_autopilot/connectors.py) | 队列、服务商调用和交付证据 |
-| [视觉比对](apps/visual_farm/)和[边缘服务](apps/runtime_edge/) | 截图差异和版本化路由快照 |
-
-- **分析流程**　通过 HTTP 或配置好的浏览器抓取元数据、标题、链接和图片。查看抓取条件、结构化数据、搜索可见性和选题缺口。检查修补建议、广告适配度和排除区域。
-- **控制台**　对比项目，检查单项任务、批量审批、预览、视觉回归和告警。部署失败时先看失败码及可撤回性。实际恢复还要到目标端核实。
-- **集成**　[搜索适配器](apps/api/seo_ad_autopilot/search_engines/)覆盖搜索和 AI 检索，[广告模块](apps/api/seo_ad_autopilot/ad_platforms/)列出渠道选项。GitHub、CMS、脚本投递、分析、通知和模型服务依赖配置与授权。检查服务状态、模拟标志和缺失字段。外部调用可能消耗付费额度。
-
-## 怎样让广告避开注册表单
-
-我们对[同一篇示例文章](examples/placements.json#L2-L12)做了两次离线检查，只改了快照中标识注册区的选择器。两次都排除了侧栏。
-
-| 快照怎样标识注册区 | 哪些位置会被列为广告候选 |
-| --- | --- |
-| 修改前 · 只写 `.panel` | 正文和注册区都进入候选名单 |
-| 修改后 · 明确写成 `.signup-form` | 只剩正文。程序识别出注册表单并排除，理由为 `Lead generation form` |
-
-两次整页结果都是 `proceed`，因为正文（`.post-content`）仍可供复核。决定放广告前，要逐项看候选位置。这次对比只验证了推荐位置的变化，没有投放广告或测量注册率。
-
-[看演示输出](#在本地试一次) · [看示例工作台](docs/audit-screenshots/10-project-workspace-fixed.png)
-
-要复现第一行，复制示例文件，把 `.signup-form` 换成 `.panel`，用上面的命令检查副本。检查原文件即可复现第二行。
+[两个示例页面的数据](examples/placements.json) · [Google 搜索优化入门指南](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=zh-cn)
 
 ## 快速开始
 
@@ -128,7 +138,7 @@ pnpm install
 
 ### 2. 配置
 
-请使用隔离副本，移除生产凭证。API 遇到空库会初始化并运行演示分析，部分示例在策略允许时可自动批准。导入 API 包也可能触发初始化。本地评审可在仓库根目录新建 `.env`，并确认外部环境变量没有覆盖它。
+请使用隔离副本，移除生产凭证。API 遇到空库会初始化并运行演示分析，部分示例在策略允许时可自动批准。导入 API 包也可能触发初始化。试用时请断开生产服务。即使关掉自动部署，批准风险分低于 60 的任务也可能启动部署。本地评审可在仓库根目录新建 `.env`，并确认外部环境变量没有覆盖它。
 
 ```dotenv
 DATABASE_URL=sqlite:///./var/review.db
@@ -195,11 +205,11 @@ python seo_ad_cli.py version
 python seo_ad_cli.py analyze https://example.com
 ```
 
-[命令行程序](seo_ad_cli.py)还提供 `config`、`serve`、`web`、`doctor` 和 `status`。`analyze` 使用占位正文、每月一万次访问和 `has_blog=True` 的假设。商业判断需使用真实统计。
+[命令行程序](seo_ad_cli.py)还提供 `config`、`serve`、`web`、`doctor` 和 `status`。`analyze` 使用占位正文、每月一万次访问和 `has_blog=True` 的假设。这条命令无法告诉你网站实际有多少访问。做经营决策前，请核对自己网站的统计。
 
 ## 技能目录
 
-[策略清单](packages/skill-registry/registry.json)描述 **29 项工作流任务**。用 `GET /api/skills` 查看实际生效的清单，返回字段包括 `skillId`、`requiredApproval`、`rollbackSupported` 和 `failureContract`。文件缺失或技能列表为空时，[加载器](apps/api/seo_ad_autopilot/skill_registry.py)使用备用清单。这个接口只列出定义，不能传入任意编号执行任务。
+要知道工作流能做什么、哪一步需要批准，先看[策略清单](packages/skill-registry/registry.json)。其中列出 **29 项工作流任务**。用 `GET /api/skills` 查看实际生效的清单，返回字段包括 `skillId`、`requiredApproval`、`rollbackSupported` 和 `failureContract`。文件缺失或技能列表为空时，[加载器](apps/api/seo_ad_autopilot/skill_registry.py)使用备用清单。这个接口只列出定义，不能传入任意编号执行任务。
 
 <details>
 <summary>29 个策略编号、名称、输入和限制</summary>

@@ -1,16 +1,68 @@
 # SEO-AD AutoPilot
 
-**SEO-AD AutoPilot helps website teams find search visibility problems and choose where ads can appear without getting in the way.** Preview the proposed changes together and decide which ones to publish.
+**Site owners need people to find the right page in search and still be able to read, sign up or buy when ads appear.** SEO-AD AutoPilot brings search optimization and ad placement into one workspace. Editors and developers can see what blocks discovery, where an ad would get in the way and how a proposed change affects the page.
 
-[简体中文](README.zh-CN.md) · [See the workspace](docs/audit-screenshots/10-project-workspace-fixed.png) · [Run locally](#quick-start) · [Skill directory](#skill-directory) · [API](#api-reference)
+Give it a site URL and a goal. You get a page report with supporting evidence, suggested ad positions and an HTML preview of the changes. With an authorized delivery channel, you can approve a change, follow the release and roll it back where supported.
 
-| What you need to decide | What the workspace shows |
+[简体中文](README.zh-CN.md) · [Try the Video Skill Studio film link](https://video.morain.xin/?workId=case-ferry24-night#works) · [See the workspace](docs/audit-screenshots/10-project-workspace-fixed.png) · [Run locally](#quick-start) · [Skill directory](#skill-directory) · [API](#api-reference)
+
+## Overview
+
+| Decision | What to check in the workspace |
 | --- | --- |
-| Why might a page be missing from search results? | Inspect titles, links and settings that can prevent a search engine from crawling or indexing the page. |
-| Where could an ad interrupt a purchase or sign-up? | Review suggested placements and see why sensitive areas should be left alone. |
-| What will change if I approve this? | Compare the original and proposed HTML side by side. Check the [approval screen](docs/audit-screenshots/07-approvals-fixed.png) before you decide. With automatic deployment enabled, approval can publish the change. |
+| Can search engines find and understand this page? | Check the page title, internal links and possible barriers to crawling or indexing. Verify any warning against the page itself. |
+| Where could an ad interrupt a sign-up or purchase? | Read the reason for each suggested or excluded position. Leave the page ad-free if no suitable spot remains. |
+| What would approval do? | Compare the original and proposed HTML side by side. Check warnings and the delivery destination before using the [approval screen](docs/audit-screenshots/07-approvals-fixed.png). Approval can trigger deployment. |
 
-[Try two sample pages](examples/placements.json) · [Google's SEO Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
+**Start with one page.** After setup, create a project with the site URL, the goal and the pages to review. Sync the project to create a task. Check whether it used a real crawl or sample data. If you use an assistant, try this request.
+
+> Check one local sample page for an indexing issue. Show the evidence, suggest a fix and mark any areas where ads could interrupt sign-up. Explain how to retest and undo the change. Stop at preview.
+
+**What still needs verification.** The goal is to follow a change through release, monitoring and rollback. Today, each delivery method needs its own setup and permissions. Before approving, check that it supports the change and its reversal. Afterwards, check the provider’s receipt and the destination page. Search rankings, traffic and sign-ups require separate measurement.
+
+[Feature coverage and acceptance notes in Chinese](docs/功能完善与验收说明.md)
+
+**In use at [Video Skill Studio](https://video.morain.xin/#works).** A shared gallery URL could reopen on the wrong film. The audit found no ordinary link carrying the film ID. The [direct film link](https://video.morain.xin/?workId=case-ferry24-night#works) put the intended film first and carried its title into the inquiry form on mobile and desktop.
+
+Stop before submitting the form. Automatic link generation was tested locally. The effect on indexing, traffic and sales is unknown.
+
+## Architecture
+
+| Layer | Responsibility |
+| --- | --- |
+| [Next.js console](apps/web/) | Project overview, strategy, approval queue, acceptance checks and settings |
+| [FastAPI](apps/api/seo_ad_autopilot/app.py) and [workflow service](apps/api/seo_ad_autopilot/service.py) | Project setup, reports, rules, tasks, deployment history and rollback |
+| [Worker](apps/worker/) and [connectors](apps/api/seo_ad_autopilot/connectors.py) | Queued work, provider calls and evidence |
+| [Visual farm](apps/visual_farm/) and [runtime edge](apps/runtime_edge/) | Compare screenshots and route requests using saved versions of the routing rules |
+
+## Features
+
+### Core Pipeline
+
+Read a page over HTTP or through a configured browser. Review its metadata, headings, links and images. The reports cover crawling, structured data, search visibility and gaps in topic coverage. Compare proposed fixes with the original page and check whether ads fit the layout and which areas to exclude.
+
+### Control Console
+
+Compare projects, open a task preview and look for unexpected visual changes. Review approvals individually or in bulk, then follow alerts. If a release fails, check the failure code and whether rollback is available. After a rollback, verify that the destination actually changed back.
+
+### Integrations
+
+[Search adapters](apps/api/seo_ad_autopilot/search_engines/) cover search and AI discovery. [Ad platform modules](apps/api/seo_ad_autopilot/ad_platforms/) describe network options. GitHub, CMS, script delivery, analytics, notifications and model providers depend on configuration and authorization. Check which services are connected, which results use sample data and which fields are missing. External requests can use paid quota.
+
+## Keeping ads out of a sign-up form
+
+We ran two offline checks on a sample guide to repotting basil. The search report used a local page record. The ad reviewer used the [sample article layout](examples/placements.json#L2-L12). We changed one input at a time.
+
+| Check | Before | After |
+| --- | --- | --- |
+| Search | The article had a heading, but the page title used in the browser tab (`<title>`) was empty. The report flagged a missing title tag. | With the title `How to Repot Basil`, that warning cleared. The warnings about missing crawl evidence remained. |
+| Ads | The generic label `.panel` put the sign-up area and article body on the shortlist. | With `.signup-form`, the reviewer excluded the form as `Lead generation form`. Only the article body (`.post-content`) remained. |
+
+**Keep the headline.** Fill in the page title and check it in the browser tab. Keep the form ad-free and inspect the proposed body placement on a phone. Both ad reviews excluded the sidebar and returned `proceed` because the article body still qualified. Only the list of placements shows what happened to the form.
+
+[See the demo output](#try-a-local-review) · [View the sample workspace](docs/audit-screenshots/10-project-workspace-fixed.png)
+
+To reproduce the ad comparison, run the command below on the original file for the “after” result. For “before”, replace `.signup-form` with `.panel` in a copy and run the same command on that copy. The command checks placements only. Neither check changed a website, served an ad or measured indexing, traffic or sign-up rates.
 
 ## Try a local review
 
@@ -31,9 +83,11 @@ checkout  no_ads
   No eligible block remained in the supplied snapshot.
 ```
 
-**Try changing the decision.** In a copy of the JSON, set the article’s `exclude_selectors` to `[".sidebar", ".post-content"]` and run the command with that file. Both pages now return `no_ads`.
+The article has one spot to inspect. Checkout gets `no_ads` because the only two areas in the sample are the purchase button and the payment form.
 
-`proceed` means a block is worth reviewing. The score estimates placement fit using the supplied layout hints. Only the provided selector strings are checked by substring, so include the relevant surrounding context. Inspect the rendered page, policies and real analytics separately. Missing elements or blank selectors stop the review with a nonzero exit code. A URL alone cannot establish where an ad belongs.
+**What if the article body must also stay ad-free?** In a copy of the JSON, set the article’s `exclude_selectors` to `[".sidebar", ".post-content"]` and run the command with that file. Both pages now return `no_ads`.
+
+`proceed` means a block is worth reviewing. The score estimates placement fit using the supplied layout hints. The reviewer looks for matching text in each selector, the label that identifies a page element. Include the surrounding form or checkout area in that label when it matters. Inspect the rendered page, policies and real analytics separately. Missing elements or blank selectors stop the review with a nonzero exit code. A URL alone cannot establish where an ad belongs.
 
 <details>
 <summary>Compare two positions by score and check a page-wide restriction</summary>
@@ -66,51 +120,7 @@ The [test](apps/api/tests/test_smoke_unittest.py) submits a fictional clinic pag
 
 </details>
 
-## Overview
-
-> Find one indexing problem on a local sample page. Show the evidence, propose a fix and describe how to retest and undo it. Leave publication for a separate decision.
-
-A project stores its URL, goals and target pages. A sync creates a workflow task. Compare the proposed change with the baseline, inspect warnings and check whether the chosen provider can actually deliver or reverse it. An approval can trigger deployment when enabled. Verify the destination and the provider receipt before treating a change as live.
-
-[Feature coverage and acceptance notes in Chinese](docs/功能完善与验收说明.md)
-
-## Architecture
-
-| Layer | Responsibility |
-| --- | --- |
-| [Next.js console](apps/web/) | Project overview, strategy, approval queue, acceptance checks and settings |
-| [FastAPI](apps/api/seo_ad_autopilot/app.py) and [workflow service](apps/api/seo_ad_autopilot/service.py) | Intake, reports, policy, tasks, deployment history and rollback |
-| [Worker](apps/worker/) and [connectors](apps/api/seo_ad_autopilot/connectors.py) | Queued work, provider calls and evidence |
-| [Visual farm](apps/visual_farm/) and [runtime edge](apps/runtime_edge/) | Compare screenshots and serve versioned route snapshots |
-
-## Features
-
-### Core Pipeline
-
-Capture metadata, headings, links and images using HTTP or a configured browser. Inspect crawlability, structured data, search visibility and topic gaps. Review suggested patches, ad fit and excluded areas before deciding whether to proceed.
-
-### Control Console
-
-Compare projects and inspect individual tasks, bulk approvals, previews, visual regressions and alerts. For a failed deployment, check its failure code and rollback readiness. An available rollback plan still requires confirmation at the destination.
-
-### Integrations
-
-[Search adapters](apps/api/seo_ad_autopilot/search_engines/) cover search and AI discovery. [Ad platform modules](apps/api/seo_ad_autopilot/ad_platforms/) describe network options. GitHub, CMS, script delivery, analytics, notifications and model providers depend on configuration and authorization. Inspect provider status, sample flags and missing fields before relying on a result. External requests can use paid quota.
-
-## Keeping ads out of a sign-up form
-
-We ran the offline review twice on the [same sample article](examples/placements.json#L2-L12). Only the selector describing the sign-up area changed. The sidebar stayed excluded.
-
-| Sign-up area in the snapshot | Ad placements flagged for review |
-| --- | --- |
-| Before · generic `.panel` | Article body and sign-up area |
-| After · specific `.signup-form` | Article body only. The reviewer excludes the form as `Lead generation form`. |
-
-Both runs say `proceed` because the article body (`.post-content`) remains a candidate. Check the individual placements before approving an ad. This comparison covers recommendations only. No ad ran and no sign-up rate was measured.
-
-[See the demo output](#try-a-local-review) · [View the sample workspace](docs/audit-screenshots/10-project-workspace-fixed.png)
-
-To reproduce the first row, replace `.signup-form` with `.panel` in a copy of the sample and run the same command on that copy. The original file gives the second row.
+[Try two sample pages](examples/placements.json) · [Google's SEO Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
 
 ## Quick Start
 
@@ -141,7 +151,7 @@ pnpm install
 
 ### 2. Configure
 
-Start in an isolated checkout without production credentials. The API bootstraps an empty database and runs demo analyses. Some demo records can be approved automatically when policy permits. The same initialization can occur on importing the API package. For a local review, put the following in a fresh root `.env` and check for overriding environment variables.
+Start in an isolated checkout without production credentials. The API bootstraps an empty database and runs demo analyses. Some demo records can be approved automatically when policy permits. Importing the API package can also start initialization. Keep live services disconnected during review. Approving a task with a risk score below 60 can start deployment even with automatic deployment disabled. For a local review, put the following in a fresh root `.env` and check for overriding environment variables.
 
 ```dotenv
 DATABASE_URL=sqlite:///./var/review.db
@@ -220,7 +230,7 @@ python seo_ad_cli.py version
 python seo_ad_cli.py analyze https://example.com
 ```
 
-[The CLI](seo_ad_cli.py) also offers `config`, `serve`, `web`, `doctor` and `status`. Its `analyze` path supplies placeholder content, 10,000 monthly visits and `has_blog=True`. Use actual analytics for business decisions.
+[The CLI](seo_ad_cli.py) also offers `config`, `serve`, `web`, `doctor` and `status`. Its `analyze` path supplies placeholder content, 10,000 monthly visits and `has_blog=True`. The command cannot tell you how many visits your site received. Check your own analytics before making a business decision.
 
 ## Skill directory
 
