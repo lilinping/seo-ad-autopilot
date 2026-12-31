@@ -1,329 +1,323 @@
 # SEO-AD AutoPilot
 
-[简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Skill directory](#skill-directory) · [API](#api-reference) · [MIT](LICENSE)
 
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
-[![Node.js 18+](https://img.shields.io/badge/node-18+-green.svg)](https://nodejs.org/)
-
-> Automated SEO analysis, content strategy, ad optimization, and deployment pipeline — with human-in-the-loop approval gates.
+**Which search issues deserve a fix, and where would an ad get in the way?** Give the workspace a site and target pages. Review search and content opportunities, inspect proposed ad placements and see why a page might need to stay ad-free. The FastAPI service and Next.js console keep previews, decisions, deployment records and follow-up checks together.
 
 ## Try a local review
 
-After [setup](#quick-start), run `make api-test` in the repository root. The [smoke tests](apps/api/tests/test_smoke_unittest.py) show how the API is exercised. Use `make seed` only against a disposable local database. Run `make api-dev` and `make web-dev` in separate terminals to inspect the demo.
+Suppose an editor wants to put an ad above a blog article. Compare that position with the article body before changing the template. From the repository root, paste this into a Python 3.11 shell. The [scoring function](apps/api/seo_ad_autopilot/ad_analyzer.py) uses only the standard library.
 
-For an agent-assisted review, give it a project and a page, then ask it to identify one indexing problem, show the evidence, propose a change and describe how to verify or revert it. Keep deployment separate from review. The [CLI](seo_ad_cli.py) uses sample traffic assumptions for ad discovery. Use actual analytics when estimating revenue.
+```python
+from runpy import run_path
+score = run_path("apps/api/seo_ad_autopilot/ad_analyzer.py")["score_ad_slot"]
+for position in ("hero", "content"):
+    r = score({"content": "blog article"}, position)
+    print(position, r.overall_score, r.conversion_risk)
+```
+
+```text
+hero 58.75 60
+content 74.75 20
+```
+
+The content placement scores higher and carries a lower conversion-risk score in this example. These are built-in heuristics. They measure neither traffic nor revenue. No page is fetched or changed.
+
+After [setup](#quick-start), try a stricter check in a disposable workspace with provider credentials unset.
+
+```sh
+python -m unittest -v apps.api.tests.test_smoke_unittest.SmokeWorkflowTests.test_ad_audit_report_includes_negative_conditions
+```
+
+The [test](apps/api/tests/test_smoke_unittest.py) submits a fictional clinic page to a local workflow. It expects advertising to be disallowed and the report to explain why. A passing run ends in `OK`. In the console, ask a reviewer to identify one indexing problem, cite the page evidence, draft a change and specify a retest and a rollback path. Keep publication a separate decision.
 
 ## Overview
 
-SEO-AD AutoPilot is an open-source platform that automates the full SEO-AD lifecycle: site crawling, diagnostics, content strategy, ad safety auditing, technical SEO patching, and controlled deployment with rollback capabilities.
+A project stores its URL, goals and target pages. A sync creates a workflow task. Compare the proposed change with the baseline, inspect warnings and check whether the chosen provider can actually deliver or reverse it. An approval can trigger deployment when enabled. Verify the destination and the provider receipt before treating a change as live.
 
 [Feature coverage and acceptance notes in Chinese](docs/功能完善与验收说明.md)
 
-**Key principles:**
-- 🛡️ **White-hat first** — preview before execute, explain every action
-- 🔍 **Transparent** — full audit trail, structured approval gates
-- 🔄 **Reversible** — one-click rollback on any deployment
-- 🧩 **Modular** — plug in your own providers, models, and workflows
-
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                   Next.js Console                        │
-│   Overview · Projects · Strategy · Quality · Approvals   │
-└──────────────────────┬──────────────────────────────────┘
-                       │ REST API
-┌──────────────────────▼──────────────────────────────────┐
-│                  FastAPI Control Plane                    │
-│   Workflow · Approval Gate · Monitoring · Rollback       │
-└──────┬───────────────┬───────────────────┬──────────────┘
-       │               │                   │
-┌──────▼──────┐ ┌──────▼──────┐ ┌─────────▼─────────┐
-│   Crawlers  │ │  Analyzers  │ │    Providers       │
-│ Playwright  │ │ SEO · GEO   │ │ GitHub · CMS · AD  │
-│ HTTP · UA   │ │ Ad · Market │ │ Script · Alert     │
-└─────────────┘ └─────────────┘ └───────────────────┘
-```
+| Layer | Responsibility |
+| --- | --- |
+| [Next.js console](apps/web/) | Project overview, strategy, approval queue, acceptance checks and settings |
+| [FastAPI](apps/api/seo_ad_autopilot/app.py) and [workflow service](apps/api/seo_ad_autopilot/service.py) | Intake, reports, policy, tasks, deployment history and rollback |
+| [Worker](apps/worker/) and [connectors](apps/api/seo_ad_autopilot/connectors.py) | Queued work, provider calls and evidence |
+| [Visual farm](apps/visual_farm/) and [runtime edge](apps/runtime_edge/) | Compare screenshots and serve versioned route snapshots |
 
 ## Features
 
 ### Core Pipeline
-- **Site Profiling** — Crawl, screenshot, extract meta/headings/links/images, build SiteProfile
-- **Content Strategy** — Topic clusters, content calendar, trend/news/qa multi-source research
-- **Ad Safety** — Ad slot auditing, A/B/C/D readiness levels, no-ad recommendations
-- **Technical SEO** — Meta/schema/heading patching with audit trail
-- **Deployment** — GitHub PR, CMS Draft, Script writeback with approval gating
-- **Monitoring** — Regression tracking, runtime health, automated alerts
-- **Rollback** — One-click revert with deployment history
+
+Capture metadata, headings, links and images using HTTP or a configured browser. Inspect crawlability, structured data, search visibility and topic gaps. Review suggested patches, ad fit and excluded areas before deciding whether to proceed.
 
 ### Control Console
-- Dashboard overview with project portfolio
-- Strategy and acceptance surfaces
-- Approval workflow with bulk operations
-- Visual regression tracking
-- Settings and provider configuration
+
+Compare projects and inspect individual tasks, bulk approvals, previews, visual regressions and alerts. For a failed deployment, check its failure code and rollback readiness. An available rollback plan still requires confirmation at the destination.
 
 ### Integrations
-- **Search Engines**: Google, Bing, Yandex, DuckDuckGo, Baidu, Naver, Seznam
-- **Ad Networks**: AdSense, GAM, Mediavine, Ezoic, Freestar, and more
-- **Providers**: GitHub, CMS, Script API, Search Console, GA4
-- **Alerts**: PagerDuty, Opsgenie, Linear, Asana, Slack, Discord, Teams, and 20+ more
-- **LLMs**: OpenAI, Anthropic, Google, DeepSeek (optional)
+
+[Search adapters](apps/api/seo_ad_autopilot/search_engines/) cover search and AI discovery. [Ad platform modules](apps/api/seo_ad_autopilot/ad_platforms/) describe network options. GitHub, CMS, script delivery, analytics, notifications and model providers depend on configuration and authorization. Inspect provider status, sample flags and missing fields before relying on a result. External requests can use paid quota.
 
 ## Quick Start
 
 ### Prerequisites
 
-- Python 3.9+
-- Node.js 18+
-- pnpm
-- Redis (optional, for production queue)
+Use Python 3.11 as in CI, Node.js 18+ and pnpm 10.32.1 as pinned in [package.json](package.json). The Python project declares 3.9+ in [pyproject.toml](pyproject.toml). The default queue uses memory. Redis is optional. The commands below assume a clean checkout.
 
-### 1. Clone & Setup
+<a id="1-clone--setup"></a>
+### 1. Clone and set up
 
-```bash
+```sh
 git clone https://github.com/lilinping/seo-ad-autopilot.git
 cd seo-ad-autopilot
-```
-
-**macOS / Linux:**
-
-```bash
 python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+. .venv/bin/activate
+python -m pip install -r requirements.txt
 pnpm install
 ```
 
-**Windows (PowerShell):**
+On Windows use PowerShell after cloning and entering the repository.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 pnpm install
 ```
 
 ### 2. Configure
 
-**macOS / Linux:**
+Start in an isolated checkout without production credentials. The API bootstraps an empty database and runs demo analyses. Some demo records can be approved automatically when policy permits. The same initialization can occur on importing the API package. For a local review, put the following in a fresh root `.env` and check for overriding environment variables.
 
-```bash
-cp .env.example .env
+```dotenv
+DATABASE_URL=sqlite:///./var/review.db
+SEO_AD_BOT_AUTO_DEPLOY_ENABLED=false
+SEO_AD_BOT_ENABLE_BROWSER_CRAWL=false
 ```
 
-**Windows (PowerShell):**
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Then edit `.env` with your settings (see [Configuration](#configuration) below).
+Use [the environment template](.env.example) as a reference and compare it with [the settings actually read](apps/api/seo_ad_autopilot/config.py). To copy the template into a fresh checkout, use `cp .env.example .env` or `Copy-Item .env.example .env` in PowerShell, then review the database URL and deployment settings before running anything.
 
 ### 3. Run
 
-**macOS / Linux (requires `make`):**
+Use separate terminals at the repository root. For macOS or Linux with Make, run `make api-dev` in one and `make web-dev` in the other. The manual equivalents also work on Windows after activating the virtual environment.
 
-```bash
-make api-dev      # Start API server at :8000
-make web-dev      # Start web console at :3000
-make seed         # Seed demo workspace
+```sh
+python -m uvicorn apps.api.seo_ad_autopilot.app:create_app --factory --reload --host 127.0.0.1 --port 8000
 ```
 
-**Windows (no `make` required):**
-
-Option A - Use batch scripts (recommended):
-
-```powershell
-.\setup.bat      # First time: install dependencies
-.\start-api.bat  # Start API server
-.\start-web.bat  # Start web console (in another terminal)
-```
-
-Option B - Manual commands:
-
-```powershell
-# Start API server
-.venv\Scripts\uvicorn.exe apps.api.seo_ad_autopilot.app:create_app --factory --reload --host 127.0.0.1 --port 8000
-
-# Start web console (in another terminal)
+```sh
 pnpm --dir apps/web dev
-
-# Seed demo workspace
-.venv\Scripts\python.exe -m apps.api.seo_ad_autopilot.seed
 ```
 
-Open http://localhost:3000 to access the console.
+Open the [console](http://127.0.0.1:3000), [API docs](http://127.0.0.1:8000/docs) and [health check](http://127.0.0.1:8000/healthz). Expect `{"status":"ok"}` from the last one. On Windows the repository also includes [setup](setup.bat), [API](start-api.bat) and [web](start-web.bat) scripts. Seed only a disposable local database with `make seed` or `python -m apps.api.seo_ad_autopilot.seed`.
 
 ### Docker Deployment
 
-```bash
-docker-compose up -d
-```
-
-This starts API (port 8000), Redis, and Web console (port 3000).
+`docker compose up -d` uses [the development compose file](docker-compose.yml). It defines API 8000, web 3000, Redis 6379, internal visual farm 8010 and runtime edge 8080. Review the compose environment separately, including demo keys, published ports and the API address that the browser can reach.
 
 ## Configuration
 
-All configuration is via environment variables. See [`.env.example`](.env.example) for the full list.
-
 ### Essential
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `DATABASE_URL` | PostgreSQL connection string | SQLite fallback |
-| `SEO_AD_BOT_API_KEY` | API authentication key | `dev-key` |
-| `SEO_AD_BOT_DEFAULT_WORKSPACE` | Default workspace ID | `demo-pack` |
+| Setting | Default or purpose |
+| --- | --- |
+| `DATABASE_URL` | SQLite at `sqlite:///./var/seo-ad-autopilot.db` unless overridden |
+| `SEO_AD_BOT_API_KEY` | `dev-key` for development only |
+| `SEO_AD_BOT_DEFAULT_WORKSPACE` | `demo-pack` |
+| `SEO_AD_BOT_SKILL_REGISTRY_PATH` | `packages/skill-registry/registry.json` |
 
-### Providers (optional)
+<a id="providers-optional"></a>
+### Optional providers
 
-| Variable | Description |
-|----------|-------------|
-| `OPENAI_API_KEY` | OpenAI API key for LLM features |
-| `TAVILY_API_KEY` | Tavily for web research |
-| `SEO_AD_BOT_GITHUB_TOKEN` | GitHub PR writeback |
-| `SEO_AD_BOT_CMS_PROVIDER_URL` | CMS draft endpoint |
+Configure only the provider you intend to use. GitHub reads `SEO_AD_BOT_GITHUB_ACCESS_TOKEN` and CMS uses `SEO_AD_BOT_CMS_PROVIDER_URL`. Keep credentials out of the repository. Review optional model and research keys such as `OPENAI_API_KEY` and `TAVILY_API_KEY` in the template before connecting a provider.
 
 ### Behavior
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `SEO_AD_BOT_ENABLE_BROWSER_CRAWL` | Enable Playwright crawling | `false` |
-| `SEO_AD_BOT_AUTO_DEPLOY_ENABLED` | Auto-deploy after approval | `true` |
-| `SEO_AD_BOT_APPROVAL_REQUIRED_THRESHOLD` | Risk score requiring approval | `60` |
-| `SEO_AD_BOT_BLOCK_AUTO_DEPLOY_THRESHOLD` | Risk score blocking auto-deploy | `80` |
+| Setting | Code default |
+| --- | --- |
+| `SEO_AD_BOT_ENABLE_BROWSER_CRAWL` | `false` |
+| `SEO_AD_BOT_AUTO_DEPLOY_ENABLED` | `true` |
+| `SEO_AD_BOT_APPROVAL_REQUIRED_THRESHOLD` | `60` |
+| `SEO_AD_BOT_BLOCK_AUTO_DEPLOY_THRESHOLD` | `80` |
 
 ## API Reference
 
-The FastAPI control plane exposes a REST API at `http://localhost:8000/api`.
-
 ### Key Endpoints
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/overview` | Workspace status and summary |
-| GET | `/api/projects` | List all projects |
-| POST | `/api/projects/{id}/sync` | Trigger project sync |
-| GET | `/api/projects/{id}/content-strategy` | Content strategy report |
-| GET | `/api/projects/{id}/ad-audit` | Ad safety audit |
-| GET | `/api/projects/{id}/technical-seo` | Technical SEO report |
-| POST | `/api/tasks/{id}/approve` | Approve a task |
-| POST | `/api/tasks/{id}/deploy` | Deploy changes |
-| POST | `/api/tasks/{id}/rollback` | Rollback deployment |
-| GET | `/api/regressions` | Regression test results |
-| GET | `/api/alerts` | Active alerts |
+For protected endpoints use `X-API-Key` or `Authorization: Bearer <key>`. See [the local OpenAPI UI](http://127.0.0.1:8000/docs) for request bodies and operation-specific permissions.
 
-Authentication: `X-API-Key` header or `Authorization: Bearer <key>`.
-
-Full API documentation available at `http://localhost:8000/docs` (Swagger UI).
+| Method | Path | Result or effect |
+| --- | --- | --- |
+| GET | `/api/overview` · `/api/projects` | Workspace and project IDs |
+| GET | `/api/skills` | Configured policy definitions |
+| POST | `/api/projects/{project_id}/sync` | Start a workflow |
+| GET | `/api/projects/{project_id}/content-strategy` | Pillar page and topics |
+| GET | `/api/projects/{project_id}/ad-audit` | Ad decision, reasons and connector state |
+| GET | `/api/projects/{project_id}/technical-seo` | Health, crawlability and on-page findings |
+| POST | `/api/tasks/{task_id}/approve` · `/api/tasks/{task_id}/deploy` | Record a decision or initiate deployment |
+| POST | `/api/tasks/{task_id}/rollback` | Request a supported reversal |
+| GET | `/api/regressions` · `/api/alerts` | Regressions and alerts |
 
 ## CLI
 
-```bash
-# Analyze a website
-python seo_ad_cli.py analyze https://example.com
-
-# Inspect available commands and the installed version
+```sh
 python seo_ad_cli.py --help
 python seo_ad_cli.py version
+python seo_ad_cli.py analyze https://example.com
 ```
+
+[The CLI](seo_ad_cli.py) also offers `config`, `serve`, `web`, `doctor` and `status`. Its `analyze` path supplies placeholder content, 10,000 monthly visits and `has_blog=True`. Use actual analytics for business decisions.
+
+## Skill directory
+
+[The policy catalog](packages/skill-registry/registry.json) describes **29 workflow tasks**. Inspect the active list with `GET /api/skills`. Its response uses `skillId`, `requiredApproval`, `rollbackSupported` and `failureContract`. The [loader](apps/api/seo_ad_autopilot/skill_registry.py) has a fallback list if the file is missing or has no skills. These IDs describe planned work. The endpoint lists definitions and does not execute arbitrary IDs.
+
+<details>
+<summary>29 policy IDs, names, inputs and limits</summary>
+
+| Policy ID | Name | Use and limit | Approval / rollback |
+| --- | --- | --- | --- |
+| `read/site-sniffer` | Site Sniffer | Classify a URL and flag missing evidence. | No / No |
+| `read/page-snapshotter` | Page Snapshotter | Extract page structure. Mark partial captures. | No / No |
+| `seo/style-extractor` | Style Extractor | Infer tone and layout. Use neutral defaults when evidence is thin. | Yes / No |
+| `seo/content-opportunity-finder` | Content Opportunity Finder | Find topic gaps in observed pages. Traffic needs separate evidence. | Yes / No |
+| `seo/adaptive-component-generator` | Adaptive Component Generator | Draft modules from opportunities. Skip unsafe components. | Yes / Yes |
+| `seo/technical-seo-patcher` | Technical SEO Patcher | Prepare metadata and canonical fixes. Preserve critical content. | Yes / Yes |
+| `seo/schema-builder` | Schema Builder | Draft structured data from a profile. Omit invalid markup. | Yes / Yes |
+| `seo/internal-link-builder` | Internal Link Builder | Suggest links with descriptive anchor text. | Yes / Yes |
+| `ad/ad-slot-auditor` | Ad Slot Auditor | Rank placements or recommend keeping a page ad-free. | Yes / No |
+| `ad/provider-integrator` | Provider Integrator | Match inventory to compatible providers only. | Yes / Yes |
+| `ad/ad-wrapper-renderer` | Ad Wrapper Renderer | Draft containers. Reject CTA overlap or excess density. | Yes / Yes |
+| `ad/ad-telemetry-binder` | Ad Telemetry Binder | Plan viewability and click events subject to privacy review. | Yes / Yes |
+| `deploy/github-pr-creator` | GitHub PR Creator | Prepare a pull request from a plan and preview. Keep a local artifact on failure. | Yes / Yes |
+| `deploy/cms-plugin-applier` | CMS Plugin Applier | Send an approved change to a CMS draft or staging target. | Yes / Yes |
+| `deploy/universal-script-injector` | Universal Script Injector | Package a script only with a known insertion point and undo path. | Yes / Yes |
+| `deploy/rollback-executor` | Rollback Executor | Use a deployment record to reverse supported changes only. | Yes / Yes |
+| `observe/monitoring-binder` | Monitoring Binder | Attach health checks to a task and expose missing metrics. | No / No |
+| `observe/alert-router` | Alert Router | Route a metric warning. Verify channel delivery separately. | No / No |
+| `ecommerce/amazon-ads-report` | Amazon Ads Report | Request SP, SB or SD reports for an authorized profile. | No / No |
+| `ecommerce/amazon-ads-campaign-analyzer` | Amazon Ads Campaign Analyzer | Compare campaign results over a date range. Flag partial reports. | No / No |
+| `ecommerce/analysis` | E-commerce Analysis | Review a product and funnel. Check which data was observed. | No / No |
+| `seo/dataforseo-keyword-research` | DataForSEO Keyword Research | Look up terms and search volume with DataForSEO credentials. | No / No |
+| `seo/ahrefs-site-explorer` | Ahrefs Site Explorer | Check domain and backlink data with an Ahrefs token. | No / No |
+| `seo/ahrefs-keyword-explorer` | Ahrefs Keyword Explorer | Check difficulty and related terms with an Ahrefs token. | No / No |
+| `ecommerce/amazon-ads-reporter-v2` | Amazon Ads Reporter (Python) | Use the external Python reporting and authentication scripts. | No / No |
+| `ecommerce/amazon-ads-node-reporter` | Amazon Ads Node Reporter | Read campaign and keyword reports via configured Node scripts. | No / No |
+| `read/web-scraper` | Web Scraper | Send a public URL to Jina Reader. Keep private URLs out. | No / No |
+| `read/youtube-transcript` | YouTube Transcript | Read available captions with yt-dlp. | No / No |
+| `read/rss-feed` | RSS Feed Reader | Parse an accessible RSS or Atom feed with feedparser. | No / No |
+
+</details>
+
+The [Python registry](apps/api/seo_ad_autopilot/skills/registry.py) loads **20** of the **43** implementation classes by default. Use the exact lookup name with `get_by_name`. Each instance has its own generated ID. The [base contract](apps/api/seo_ad_autopilot/skills/base.py) takes `SkillInput` and returns `SkillOutput` with `success`, `result` and `error`. Direct Python use requires its own authorization checks.
+
+```python
+from apps.api.seo_ad_autopilot.skills.registry import create_default_registry
+registry = create_default_registry()
+print(len(registry.get_all()))
+print(registry.get_by_name("KeywordResearch").get_input_schema())
+```
+
+<details>
+<summary>20 default Python skills with lookup names and source links</summary>
+
+| Lookup name | Implementation | Use and limit |
+| --- | --- | --- |
+| `Amazon Ads Report` | [`AmazonAdsReportSkill`](apps/api/seo_ad_autopilot/skills/amazon_ads_report.py) | Request a report using the external Amazon Ads helper and authorized profile. |
+| `StyleExtractor` | [`StyleExtractorSkill`](apps/api/seo_ad_autopilot/skills/analyze.py) | Read styles from HTML or a crawl. Missing signals limit the profile. |
+| `SiteAnalyzer` | [`SiteAnalyzerSkill`](apps/api/seo_ad_autopilot/skills/analyze.py) | Inspect titles, headings and links. Check capture completeness. |
+| `SiteCrawler` | [`SiteCrawlerSkill`](apps/api/seo_ad_autopilot/skills/crawl.py) | Collect a page snapshot from an authorized URL. Check diagnostic status. |
+| `GitHubPRCreator` | [`GitHubPRCreatorSkill`](apps/api/seo_ad_autopilot/skills/deploy.py) | Hand changes to the GitHub connector. Require the remote PR receipt. |
+| `CMSPublisher` | [`CMSPublisherSkill`](apps/api/seo_ad_autopilot/skills/deploy.py) | Pass a draft to the configured CMS connector. Verify the target and result. |
+| `EcommerceAnalysis` | [`EcommerceAnalysisSkill`](apps/api/seo_ad_autopilot/skills/ecommerce_analysis.py) | Review product data. POST /api/ecommerce/analyze may return synthetic values. |
+| `ContentGenerator` | [`ContentGeneratorSkill`](apps/api/seo_ad_autopilot/skills/generate.py) | Prepare FAQ, article or how-to text. Check model access and verify the copy. |
+| `SchemaBuilder` | [`SchemaBuilderSkill`](apps/api/seo_ad_autopilot/skills/generate.py) | Generate JSON-LD. Validate against visible content. |
+| `KeywordResearch` | [`KeywordResearchSkill`](apps/api/seo_ad_autopilot/skills/keyword_research.py) | Cluster a seed term. POST /api/keywords/research can use synthetic estimates. |
+| `MetricsCollector` | [`MetricsCollectorSkill`](apps/api/seo_ad_autopilot/skills/monitor.py) | Collect configured metrics by URL. Check backend coverage. |
+| `AlertManager` | [`AlertManagerSkill`](apps/api/seo_ad_autopilot/skills/monitor.py) | Send through configured notification channels only with approval. |
+| `DataForSEO Keyword Research` | [`DataForKeywordResearchSkill`](apps/api/seo_ad_autopilot/skills/real_data.py) | Use the DataForSEO script and credentials for keyword metrics. |
+| `Ahrefs Site Explorer` | [`AhrefsSiteExplorerSkill`](apps/api/seo_ad_autopilot/skills/real_data.py) | Query Ahrefs for domain metrics. Requires provider access. |
+| `Ahrefs Keyword Explorer` | [`AhrefsKeywordExplorerSkill`](apps/api/seo_ad_autopilot/skills/real_data.py) | Query Ahrefs for related terms. Requires provider access. |
+| `Amazon Ads Reporter` | [`AmazonAdsReporterSkill`](apps/api/seo_ad_autopilot/skills/real_data.py) | Read campaign data with the authorized Python reporting helper. |
+| `Amazon Ads Node Reporter` | [`AmazonAdsNodeReporterSkill`](apps/api/seo_ad_autopilot/skills/real_data.py) | Analyze campaigns and terms with external Node scripts. |
+| `Web Scraper` | [`WebScraperSkill`](apps/api/seo_ad_autopilot/skills/web_scraper.py) | Read public pages through Jina Reader. URLs leave the machine. |
+| `YouTube Transcript` | [`YouTubeTranscriptSkill`](apps/api/seo_ad_autopilot/skills/web_scraper.py) | Extract available captions through yt-dlp. Missing subtitles limit coverage. |
+| `RSS Feed Reader` | [`RSSFeedSkill`](apps/api/seo_ad_autopilot/skills/web_scraper.py) | Parse accessible feeds with feedparser. Check fetch errors. |
+
+</details>
+
+<details>
+<summary>23 additional implementations with direct imports or dedicated routes</summary>
+
+Use the linked module and class. The two implementations in `real_data_v2.py` use asynchronous `execute`. For example, run the following in the same isolated development environment after setup.
+
+```python
+from apps.api.seo_ad_autopilot.skills import AdSlotAuditorSkill, SkillInput
+page = {"elements": [{"tag": "div", "selector": ".checkout-cta"}]}
+out = AdSlotAuditorSkill().execute(SkillInput(params={"dom_snapshot": page, "page_type": "content"}))
+print(out.result["total_candidates"], out.result["recommendation"]["action"])
+```
+
+Expect `0 no_ads`. Change only the selector to `.article-content` and the fixture returns `1 proceed`. The result describes one synthetic element. Review the actual page and its policies before placing an ad.
+
+| Name | Implementation | Use and limit |
+| --- | --- | --- |
+| `AdSlotAuditor` | [`AdSlotAuditorSkill`](apps/api/seo_ad_autopilot/skills/ad_slot_auditor.py) | Score supplied DOM elements and exclude purchase controls. Empty snapshots use a fallback. |
+| `LLMTxtGenerator` | [`LLMTxtGeneratorSkill`](apps/api/seo_ad_autopilot/skills/aio_optimizer.py) | Draft /llm.txt from supplied site data. Review before hosting. |
+| `EEATEnhancer` | [`EEATEnhancerSkill`](apps/api/seo_ad_autopilot/skills/aio_optimizer.py) | Draft author and organization markup from verifiable facts. |
+| `AIOCitationTracker` | [`AIOCitationTrackerSkill`](apps/api/seo_ad_autopilot/skills/aio_optimizer.py) | Count citations in the supplied responses. Coverage depends on the sample. |
+| `CompetitorKeywordGap` | [`CompetitorKeywordGapSkill`](apps/api/seo_ad_autopilot/skills/competitor_analysis.py) | Compare supplied keyword sets. POST /api/competitor/keyword-gap |
+| `ContentGapAnalysis` | [`ContentGapAnalysisSkill`](apps/api/seo_ad_autopilot/skills/competitor_analysis.py) | Compare page coverage. POST /api/competitor/content-gap |
+| `ContentDecayDetector` | [`ContentDecayDetectorSkill`](apps/api/seo_ad_autopilot/skills/content_decay.py) | Flag changes in historical clicks, impressions and ranks. Supply comparable windows. |
+| `CrUXCollector` | [`CrUXCollectorSkill`](apps/api/seo_ad_autopilot/skills/crux_rum.py) | Evaluate CrUX records or prepare a query when data is missing. |
+| `RUMSnippetInjector` | [`RUMSnippetInjectorSkill`](apps/api/seo_ad_autopilot/skills/crux_rum.py) | Generate a real-user measurement snippet. Collection needs a consent review and endpoint. |
+| `InternalLinkBuilder` | [`InternalLinkBuilderSkill`](apps/api/seo_ad_autopilot/skills/extra.py) | Propose links between supplied pages. Check each destination. |
+| `AdWrapperRenderer` | [`AdWrapperRendererSkill`](apps/api/seo_ad_autopilot/skills/extra.py) | Generate ad container markup. Check layout in a preview. |
+| `AdTelemetryBinder` | [`AdTelemetryBinderSkill`](apps/api/seo_ad_autopilot/skills/extra.py) | Generate placement event hooks. Validate consent and delivery. |
+| `SitemapUpdater` | [`SitemapUpdaterSkill`](apps/api/seo_ad_autopilot/skills/extra.py) | Build sitemap XML from URLs. Publish separately. |
+| `ContentModulePublisher` | [`ContentModulePublisherSkill`](apps/api/seo_ad_autopilot/skills/extra.py) | Prepare an insertion script. Its status alone cannot verify publication. |
+| `PerfProbeBinder` | [`PerfProbeBinderSkill`](apps/api/seo_ad_autopilot/skills/extra.py) | Create performance probe code. A live collector is separate. |
+| `HeaderBiddingConfigGenerator` | [`HeaderBiddingConfigGeneratorSkill`](apps/api/seo_ad_autopilot/skills/header_bidding.py) | Generate a Prebid configuration. Review bidders and consent rules. |
+| `FloorPriceOptimizer` | [`FloorPriceOptimizerSkill`](apps/api/seo_ad_autopilot/skills/header_bidding.py) | Estimate price floors from bid history. Validate with real auctions. |
+| `AdRefreshStrategy` | [`AdRefreshStrategySkill`](apps/api/seo_ad_autopilot/skills/header_bidding.py) | Draft refresh conditions. Check visibility and provider limits. |
+| `RankSnapshot` | [`RankSnapshotSkill`](apps/api/seo_ad_autopilot/skills/rank_tracking.py) | Compare observed positions. POST /api/rank/snapshot |
+| `SERPFeatureTracker` | [`SERPFeatureTrackerSkill`](apps/api/seo_ad_autopilot/skills/rank_tracking.py) | Track result features from keyword data. POST /api/rank/track |
+| `DataForSEO Keyword Research V2` | [`DataForKeywordResearchSkillV2`](apps/api/seo_ad_autopilot/skills/real_data_v2.py) | Await a DataForSEO volume query with httpx and credentials. Check mock flags. |
+| `SerpAPI SERP Fetcher` | [`SerpAPISkill`](apps/api/seo_ad_autopilot/skills/real_data_v2.py) | Await search results with httpx and a SerpAPI key. Check mock flags. |
+| `RollbackExecutor` | [`RollbackExecutorSkill`](apps/api/seo_ad_autopilot/skills/rollback_executor.py) | Select an undo path by deployment ID. A local status cannot prove a remote revert. |
+
+</details>
 
 ## Development
 
 ### Project Structure
 
-```
-seo-ad-autopilot/
-├── apps/
-│   ├── api/              # FastAPI control plane
-│   │   ├── seo_ad_autopilot/
-│   │   │   ├── app.py    # FastAPI app factory
-│   │   │   ├── agents/   # GEO, SEO, Ad agents
-│   │   │   ├── crawlers/ # Playwright, HTTP crawlers
-│   │   │   └── providers/# GitHub, CMS, Script connectors
-│   │   └── tests/        # API tests
-│   ├── web/              # Next.js console
-│   └── worker/           # Background task worker
-├── packages/
-│   ├── contracts/        # Shared TypeScript types
-│   └── skill-registry/   # Skill plugin registry
-├── docs/                 # Documentation
-├── docker-compose.yml    # Docker orchestration
-└── Makefile              # Development commands
-```
+The workspace shares [TypeScript contracts](packages/contracts/), [policy metadata](packages/skill-registry/) and [documentation](docs/). See the [Makefile](Makefile) for the commands below.
 
 ### Available Commands
 
-**macOS / Linux (via Make):**
-
-```bash
-make api-dev       # Start API server with hot-reload
-make api-test      # Run API tests
-make web-dev       # Start Next.js dev server
-make web-build     # Build Next.js for production
-make web-typecheck # Type-check frontend code
-make seed          # Seed demo workspace data
-make worker        # Start background worker
-make test          # Run all tests
-```
-
-**Windows (PowerShell):**
-
-```powershell
-# API server
-.venv\Scripts\uvicorn.exe apps.api.seo_ad_autopilot.app:create_app --factory --reload --host 127.0.0.1 --port 8000
-
-# API tests
-.venv\Scripts\python.exe -m unittest apps.api.tests.test_smoke_unittest -v
-
-# Web console
-pnpm --dir apps/web dev
-
-# Build
-pnpm --dir apps/web build
-
-# Type-check
-pnpm --dir apps/web typecheck
-
-# Seed
-.venv\Scripts\python.exe -m apps.api.seo_ad_autopilot.seed
-
-# Worker
-.venv\Scripts\python.exe -m apps.worker.main
-
-# All tests
-.venv\Scripts\python.exe -m unittest apps.api.tests.test_smoke_unittest -v
-```
+| Make target | Manual equivalent with the virtual environment active |
+| --- | --- |
+| `make api-test` or `make test` | `python -m unittest discover -s apps/api/tests -p "test_*.py" -v` |
+| `make worker` | `python -m apps.worker.main` |
+| `make web-build` | `pnpm --dir apps/web build` |
+| `make web-typecheck` | `pnpm --dir apps/web typecheck` |
 
 ### Running Tests
 
-```bash
-# Unit tests
-make test
-
-# Or directly
-.venv/bin/python -m unittest apps.api.tests.test_smoke_unittest -v
-```
+Use `python -m unittest apps.api.tests.test_smoke_unittest -v` for the smoke module. Make uses unittest discovery. The [CI workflow](.github/workflows/) also covers separate checks. Keep external providers disconnected for local fixtures.
 
 ## Contributing
 
-Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+Read [CONTRIBUTING.md](CONTRIBUTING.md). Fork the project, create a branch, include a reproducer and relevant tests, commit and push to your fork, then open a pull request.
 
 ## Visual Farm Acceptance
 
-Install the pinned Chromium runtime into the project workspace, then run a real
-two-page screenshot gate. Both target hosts must be listed in
-`SEO_AD_BOT_VISUAL_FARM_ALLOWED_HOSTS`.
+Use two distinct, authorized URLs and allowlist both hosts. The first command installs Chromium for Playwright. Replace the examples with your own pages.
 
-```bash
+```sh
 make visual-farm-browser-install
 SEO_AD_BOT_VISUAL_FARM_ALLOWED_HOSTS=www.example.com,preview.example.com \
 SEO_AD_BOT_VISUAL_FARM_SMOKE_BASELINE_URL=https://www.example.com/page \
@@ -332,80 +326,34 @@ SEO_AD_BOT_VISUAL_FARM_SMOKE_MAX_DIFF_PERCENT=2 \
 make visual-farm-smoke
 ```
 
-The command stores validated PNG files and a JSON report under
-`var/visual-farm/smoke/`. Missing targets, a missing browser, capture failures,
-invalid PNG artifacts, and threshold violations all return a non-zero exit code.
+[The smoke check](apps/visual_farm/smoke.py) writes baseline and preview PNGs plus `report.json` under `var/visual-farm/smoke/` by default. Missing or disallowed targets, browser and capture failures, invalid PNGs or a difference above the threshold cause a nonzero exit.
 
 ## Runtime Edge Deployment
 
-The bundled runtime edge accepts versioned route snapshots from the control
-plane, persists them under `var/runtime-edge/`, and keeps the previous snapshot
-available for rollback. Configure the same secret on both services:
+[Runtime edge](apps/runtime_edge/main.py) keeps versioned route snapshots and earlier versions under `var/runtime-edge/` in Compose. Project publishes merge into the active snapshot. Routing matches the host and longest `publicPath`, then strips the prefix before proxying.
 
-```bash
-SEO_AD_BOT_RUNTIME_EDGE_GATEWAY_URL=http://runtime-edge:8080/deploy
-SEO_AD_BOT_RUNTIME_EDGE_GATEWAY_ACCESS_TOKEN=replace-me
-SEO_AD_BOT_EDGE_API_KEY=replace-me
-```
-
-Production can require every published host to resolve and present a valid TLS
-certificate before a new snapshot is activated:
-
-```bash
-SEO_AD_BOT_EDGE_VERIFY_DNS_TLS=true
-SEO_AD_BOT_EDGE_EXPECTED_PUBLIC_IPS=203.0.113.10,2001:db8::10
-```
-
-The protected runtime endpoints are `POST /deploy`, `POST /rollback`,
-`GET /deployments`, `GET /deployments/{id}`, and `GET /readyz`. Project-scoped
-publishes merge into the active multi-site snapshot; requests are routed by Host
-and longest `publicPath`, with that prefix removed before reverse proxying.
+Point `SEO_AD_BOT_RUNTIME_EDGE_GATEWAY_URL` to `http://runtime-edge:8080/deploy` within Compose. Set `SEO_AD_BOT_RUNTIME_EDGE_GATEWAY_ACCESS_TOKEN` and `SEO_AD_BOT_EDGE_API_KEY` to the same private value. Enable `SEO_AD_BOT_EDGE_VERIFY_DNS_TLS=true` and specify `SEO_AD_BOT_EDGE_EXPECTED_PUBLIC_IPS` when DNS and TLS checks are required. The protected endpoints are `POST /deploy`, `POST /rollback`, `GET /deployments`, `GET /deployments/{deployment_id}` and `GET /readyz`.
 
 ## Stripe Connect Settlement
 
-The billing control plane can execute official Stripe Connect Transfers without
-an intermediary HTTP gateway. Enable it explicitly and provide a restricted
-secret through the production secret manager:
-
-```bash
-SEO_AD_BOT_BILLING_GATEWAY_STRIPE_ADAPTER=stripe_sdk
-SEO_AD_BOT_BILLING_GATEWAY_STRIPE_SECRET_KEY=sk_live_...
-```
-
-Live execution requires `destinationType=connected_account`, a connected account
-in `destinationRef`, and a stable `metadata.idempotencyKey`. SDK errors are
-recorded as failed or blocked settlement executions and never fall back to a
-synthetic success. The default `http` adapter remains available for other
-provider gateways.
+Settlement is separate from the demo. The default gateway adapter uses HTTP. To configure the optional Stripe SDK path for an authorized environment, set `SEO_AD_BOT_BILLING_GATEWAY_STRIPE_ADAPTER=stripe_sdk` and provide `SEO_AD_BOT_BILLING_GATEWAY_STRIPE_SECRET_KEY` through a secret manager. [The service](apps/api/seo_ad_autopilot/service.py) requires `destinationType=connected_account`, a connected account in `destinationRef` and a stable `metadata.idempotencyKey` of at most 255 characters. A blocked or failed transfer requires reconciliation before retrying. Verify actual settlement in the provider account.
 
 ## Maintenance status
 
-2026-09-16: CI checks are now blocking for lint, unit/integration/smoke tests,
-Docker builds, and dependency auditing. The maintained baseline is the
-`chore/green-baseline` branch, which is ready to merge into `main` after the
-required checks pass.
+Use the [main branch history](https://github.com/lilinping/seo-ad-autopilot/commits/main/) and [CI configuration](.github/workflows/) to check the revision under review. Local samples do not establish production readiness.
 
 ## Roadmap
 
-- [ ] Production-grade Playwright crawling service
-- [ ] Redis queue for async task orchestration
-- [ ] PostgreSQL migration and object storage
-- [ ] OpenTelemetry + Sentry observability
-- [ ] Multi-model LLM routing gateway
-- [ ] Visual regression farm production deployment
-- [ ] Real ad network settlement integration (Stripe Connect SDK complete; additional providers pending)
-- [ ] A/B experiment framework
-- [x] Multi-site edge deployment orchestration (production DNS/TLS cutover still environment-specific)
+Check the [development backlog](TODO_NEXT.md) before planning changes. Browser crawling at scale, shared queues and storage, observability, model routing, screenshot capacity, settlement providers, experiments and DNS cutovers each need validation in their target environment.
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+[MIT License](LICENSE)
 
 ## Acknowledgments
 
-- Built with [FastAPI](https://fastapi.tiangolo.com/), [Next.js](https://nextjs.org/), [Playwright](https://playwright.dev/)
-- Inspired by white-hat SEO automation practices
+Built with [FastAPI](https://fastapi.tiangolo.com/), [Next.js](https://nextjs.org/) and [Playwright](https://playwright.dev/).
 
 ## Citation
 
-Use [CITATION.cff](CITATION.cff) or GitHub’s **Cite this repository**. Include the release tag or the commit printed by `git rev-parse HEAD`. Link the specific [CLI implementation](seo_ad_cli.py) at that revision when discussing its results.
+Use [CITATION.cff](CITATION.cff) or GitHub’s **Cite this repository**. Include the release tag or commit from `git rev-parse HEAD`. Link the [CLI implementation](seo_ad_cli.py) at that revision for CLI results.
