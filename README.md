@@ -1,43 +1,43 @@
 # SEO-AD AutoPilot
 
-**SEO-AD AutoPilot helps site owners, editors and ad teams spot issues that can keep pages out of search results and choose ad placements that don’t interfere with reading, sign-up or checkout.**
+**SEO-AD AutoPilot helps site owners spot barriers to search visibility, find links that send visitors to the wrong page and flag ad placements that could interrupt reading or checkout.**
 
-- **Audit pages.** Check titles, internal links and crawl barriers. See the page evidence behind each finding.
-- **Review ad placements.** Rank candidate positions from a layout snapshot, explain exclusions and flag pages that should stay ad-free.
-- **Preview and approve changes.** Compare the original and proposed HTML, inspect visual differences and decide which changes to release.
-- **Verify delivery.** Track releases and alerts, check the destination and request a rollback where the delivery channel supports it.
+A search visit can end at the wrong item or a form obscured by an ad. AutoPilot checks these risks together so editors and ad teams can agree on what to fix before changing the page.
 
-[简体中文](README.zh-CN.md) · [See the workspace](docs/audit-screenshots/10-project-workspace-fixed.png) · [Run locally](#quick-start) · [Skill directory](#skill-directory) · [API](#api-reference)
+- **Page report.** See which titles, links and crawl settings need attention, with evidence from the page and suggested fixes.
+- **Ad placement recommendations.** See a ranked list of possible positions and why others were excluded. If none qualify, the recommendation is to leave the page ad-free.
+- **Change preview.** Compare the proposed HTML with the original. Review visual differences where screenshots are available. Project rules determine which changes need human approval.
+
+[简体中文](README.zh-CN.md) · [See the workspace](docs/audit-screenshots/10-project-workspace-fixed.png) · [Open the film from the review](https://video.morain.xin/?workId=case-ferry24-night#works) · [Run locally](#quick-start) · [Skill directory](#skill-directory) · [API](#api-reference)
 
 ## Overview
 
-**[Video Skill Studio](https://video.morain.xin/#works) · Sharing the right film**
+**[Video Skill Studio](https://video.morain.xin/#works) · A link that opens the intended film**
 
-AutoPilot found that the gallery lacked a standard link carrying the selected film’s ID. Sharing the gallery address could open a different film. The site already supported a [direct link to *断后*](https://video.morain.xin/?workId=case-ferry24-night#works). In mobile and desktop checks, that link put *断后* first and carried its title into the inquiry form.
+Copying the gallery address lost the film selection. AutoPilot found no ordinary link on the page that included the film ID. The site already supported a [direct link to *断后*](https://video.morain.xin/?workId=case-ferry24-night#works). On both mobile and desktop, it put the film first and filled in the correct title on the inquiry form, saving the recipient a second search.
 
-[Try the Video Skill Studio film link](https://video.morain.xin/?workId=case-ferry24-night#works). Stop before submitting the form. Automatic link generation was tested locally only. The effect on indexing, traffic, inquiries, sales and ad revenue is unknown.
+If you open the link, check the title and stop before submitting. Automatic link generation was tested only locally. The checks did not measure changes in indexing, traffic, inquiries, sales or ad revenue.
 
 ## Features
 
 ### Core Pipeline
 
-A project records the site URL, target pages and goal. Syncing creates a task. Check whether the report uses a live capture or sample data and which fields are missing.
+A project records the site URL, target pages and goal. Syncing creates a review task. Check which findings come from a live capture, which use sample data and what remains unknown. An assistant can summarize the evidence, proposed edits and rollback options, then stop at the preview for your decision.
 
-- **Inspect what the page exposes.** Fetch HTML over HTTP or use a configured browser for content that appears after scripts run. Review metadata, headings, links, images and structured data. A missing title tag and a missing article headline call for different fixes.
-- **Plan search improvements.** Review crawl and search visibility findings alongside topic gaps. Use the content strategy report to choose a main page and related topics. Inspect proposed changes to metadata and internal links against the actual page.
-- **Review ad placements.** Supply a layout snapshot that identifies the article, forms and checkout controls. The offline reviewer checks the labels you supply, ranks candidate positions and explains exclusions. A URL alone cannot show whether a placement will cover a button. Inspect the rendered page and the network’s rules before placing an ad.
+- **Search and content.** Read HTML over HTTP or configure a browser to capture content loaded by scripts. Inspect metadata, headings, links, images and structured data. The content strategy report identifies topic gaps and suggests a main page and related topics.
+- **Ad placement.** The offline reviewer uses the labels in a layout snapshot to identify the article, forms and checkout controls. Its suggestions do not place ads. A URL alone cannot show whether an ad will cover a button. Check the rendered page and the ad network’s rules before placing one.
 
 ### Control Console
 
-Compare projects, open a task and check the preview for unintended visual changes. Use the project’s approval rules to see which changes need a human decision. Review tasks individually or in bulk on the [approval screen](docs/audit-screenshots/07-approvals-fixed.png). **Approval can trigger deployment.** Before approving, confirm the destination, the permissions of the delivery channel and whether it can reverse this change.
+Compare projects and review tasks individually or in bulk on the [approval screen](docs/audit-screenshots/07-approvals-fixed.png). **Approval can trigger deployment.** Confirm the destination, permissions and rollback support before approving.
 
-Follow releases and alerts in the workspace. If delivery fails, inspect the failure code before retrying. If you request a supported rollback, reopen the destination and verify that the previous version is back.
+Track releases and alerts. Check the delivery receipt against the destination page. If delivery fails, inspect the failure code before retrying. After a supported rollback, confirm the previous version is visible again.
 
 ### Integrations
 
-The local placement demo below needs no account. [Search adapters](apps/api/seo_ad_autopilot/search_engines/) cover search and AI discovery. [Ad platform modules](apps/api/seo_ad_autopilot/ad_platforms/) describe network options. To see actual search performance, visitor actions or earnings, connect the relevant authorized data sources and check their coverage. Treat missing measurements as unknown.
+The offline ad review needs no account. [Search adapters](apps/api/seo_ad_autopilot/search_engines/) cover search and AI discovery. [Ad platform modules](apps/api/seo_ad_autopilot/ad_platforms/) describe network options. Measuring search traffic, visitor actions or ad revenue requires authorized data from the relevant services. Check the reporting period and coverage. Missing values remain unknown.
 
-GitHub, CMS and script delivery each require their own setup and authorization. Analytics, notifications and model providers also depend on configuration. External requests can use paid quota.
+GitHub, CMS and script delivery each require setup and authorization. Analytics, notifications and model providers also need configuration. External requests can use paid quota.
 
 [Feature coverage and acceptance notes in Chinese](docs/功能完善与验收说明.md)
 
