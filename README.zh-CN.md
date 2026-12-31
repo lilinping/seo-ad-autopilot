@@ -10,6 +10,7 @@
 
 ```python
 from runpy import run_path
+
 score = run_path("apps/api/seo_ad_autopilot/ad_analyzer.py")["score_ad_slot"]
 for position in ("hero", "content"):
     r = score({"content": "blog article"}, position)
@@ -192,6 +193,7 @@ python seo_ad_cli.py analyze https://example.com
 
 ```python
 from apps.api.seo_ad_autopilot.skills.registry import create_default_registry
+
 registry = create_default_registry()
 print(len(registry.get_all()))
 print(registry.get_by_name("KeywordResearch").get_input_schema())
@@ -232,8 +234,11 @@ print(registry.get_by_name("KeywordResearch").get_input_schema())
 
 ```python
 from apps.api.seo_ad_autopilot.skills import AdSlotAuditorSkill, SkillInput
+
 page = {"elements": [{"tag": "div", "selector": ".checkout-cta"}]}
-out = AdSlotAuditorSkill().execute(SkillInput(params={"dom_snapshot": page, "page_type": "content"}))
+out = AdSlotAuditorSkill().execute(
+    SkillInput(params={"dom_snapshot": page, "page_type": "content"})
+)
 print(out.result["total_candidates"], out.result["recommendation"]["action"])
 ```
 
