@@ -13,7 +13,11 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
+if __package__:
+    from .base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
+else:
+    # Allow a local review without importing the API and initializing its database.
+    from base import Skill, SkillCategory, SkillInput, SkillOutput, SkillRiskLevel
 
 # ── Default exclusion zones (PRD §5.2) ──────────────────────────────────────
 
@@ -47,53 +51,6 @@ DEFAULT_EXCLUSION_ZONES: list[dict[str, Any]] = [
         "selector": "footer .legal, footer .privacy",
         "reason": "Legal / privacy links",
         "priority": "medium",
-    },
-]
-
-# ── Candidate position heuristics ────────────────────────────────────────────
-
-_CANDIDATE_SELECTORS = [
-    {
-        "selector": "article .content-body, .post-content, .entry-content",
-        "position_type": "in_article",
-        "base_visibility": 0.75,
-        "base_ux_impact": 0.30,
-        "description": "Within article body (mid-content)",
-    },
-    {
-        "selector": ".sidebar, aside, .widget-area",
-        "position_type": "sidebar",
-        "base_visibility": 0.55,
-        "base_ux_impact": 0.20,
-        "description": "Sidebar widget area",
-    },
-    {
-        "selector": ".after-content, .post-footer, .content-end",
-        "position_type": "after_content",
-        "base_visibility": 0.65,
-        "base_ux_impact": 0.25,
-        "description": "After main content block",
-    },
-    {
-        "selector": ".feed-item, .card-list, .product-grid",
-        "position_type": "in_feed",
-        "base_visibility": 0.70,
-        "base_ux_impact": 0.35,
-        "description": "Within content/product feed",
-    },
-    {
-        "selector": ".between-sections, .section-divider, hr + *",
-        "position_type": "content_break",
-        "base_visibility": 0.60,
-        "base_ux_impact": 0.25,
-        "description": "Between content sections",
-    },
-    {
-        "selector": ".related-posts, .recommended, .you-may-like",
-        "position_type": "related",
-        "base_visibility": 0.50,
-        "base_ux_impact": 0.20,
-        "description": "Related / recommended content area",
     },
 ]
 
@@ -138,17 +95,20 @@ class AdSlotAuditorSkill(Skill):
 
         url = skill_input.url or skill_input.params.get("url", "")
         dom_snapshot = skill_input.params.get(
-            "dom_snapshot"
-        ) or skill_input.context.get("dom_snapshot", {})
+            "dom_snapshot", skill_input.context.get("dom_snapshot")
+        )
         strategy = skill_input.params.get("strategy", "conservative")
         custom_exclusions = skill_input.params.get("exclude_selectors", [])
         page_type = skill_input.params.get("page_type", "unknown")
         site_business = skill_input.params.get("site_business", "unknown")
 
-        if not url and not dom_snapshot:
+        elements = (
+            dom_snapshot.get("elements") if isinstance(dom_snapshot, dict) else None
+        )
+        if not isinstance(elements, list) or not elements:
             return self._create_output(
                 success=False,
-                error="Either url or dom_snapshot is required",
+                error="Supply a nonempty dom_snapshot.elements list. A URL alone is not fetched.",
                 execution_time_ms=int((time.time() - start) * 1000),
             )
 
@@ -157,7 +117,7 @@ class AdSlotAuditorSkill(Skill):
             exclusion_zones = self._build_exclusion_zones(custom_exclusions)
 
             # Scan for candidates
-            candidates = self._scan_candidates(dom_snapshot, exclusion_zones, strategy)
+            candidates, excluded = self._scan_candidates(elements, exclusion_zones)
 
             # Score each candidate
             scored_candidates = []
@@ -177,11 +137,16 @@ class AdSlotAuditorSkill(Skill):
 
             # Build recommendation
             if not viable:
+                if not scored_candidates:
+                    ad_fit["reason"] = (
+                        "No eligible block remained in the supplied snapshot."
+                    )
                 recommendation = {
                     "action": "no_ads",
                     "reason": (
-                        f"All {len(scored_candidates)} candidates scored below "
-                        f"threshold ({min_score}). Site/page not suitable for ads."
+                        f"No candidate reached the threshold ({min_score})."
+                        if scored_candidates
+                        else ad_fit["reason"]
                     ),
                     "ad_fit_level": ad_fit["level"],
                 }
@@ -203,6 +168,7 @@ class AdSlotAuditorSkill(Skill):
                     "strategy": strategy,
                     "page_type": page_type,
                     "exclusion_zones_count": len(exclusion_zones),
+                    "excluded": excluded,
                     "total_candidates": len(scored_candidates),
                     "viable_candidates": len(viable),
                     "candidates": scored_candidates[:20],
@@ -229,10 +195,27 @@ class AdSlotAuditorSkill(Skill):
         return {
             "type": "object",
             "properties": {
-                "url": {"type": "string", "description": "Page URL"},
+                "url": {
+                    "type": "string",
+                    "description": "Optional label, never fetched",
+                },
                 "dom_snapshot": {
                     "type": "object",
-                    "description": "DOM structure snapshot",
+                    "required": ["elements"],
+                    "properties": {
+                        "elements": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "type": "object",
+                                "required": ["tag", "selector"],
+                                "properties": {
+                                    "tag": {"type": "string", "minLength": 1},
+                                    "selector": {"type": "string", "minLength": 1},
+                                },
+                            },
+                        }
+                    },
                 },
                 "strategy": {
                     "type": "string",
@@ -253,7 +236,7 @@ class AdSlotAuditorSkill(Skill):
                     "description": "ecommerce|content|saas|tool|local",
                 },
             },
-            "required": [],
+            "required": ["dom_snapshot"],
         }
 
     def get_output_schema(self) -> dict[str, Any]:
@@ -261,6 +244,7 @@ class AdSlotAuditorSkill(Skill):
             "type": "object",
             "properties": {
                 "candidates": {"type": "array"},
+                "excluded": {"type": "array"},
                 "ad_fit": {"type": "object"},
                 "recommendation": {"type": "object"},
                 "viable_candidates": {"type": "integer"},
@@ -270,6 +254,10 @@ class AdSlotAuditorSkill(Skill):
     # ── Private helpers ──────────────────────────────────────────────────────
 
     def _build_exclusion_zones(self, custom: list[str]) -> list[dict[str, Any]]:
+        if not isinstance(custom, list) or any(
+            not isinstance(item, str) or not item.strip() for item in custom
+        ):
+            raise ValueError("exclude_selectors must be a list of nonempty strings")
         zones = list(DEFAULT_EXCLUSION_ZONES)
         for sel in custom:
             zones.append(
@@ -283,59 +271,47 @@ class AdSlotAuditorSkill(Skill):
 
     def _scan_candidates(
         self,
-        dom_snapshot: dict[str, Any],
+        elements: list[dict[str, Any]],
         exclusions: list[dict[str, Any]],
-        strategy: str,
-    ) -> list[dict[str, Any]]:
-        """Scan DOM snapshot for candidate ad positions."""
+    ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
         candidates = []
+        excluded = []
+        for index, elem in enumerate(elements):
+            if not isinstance(elem, dict) or any(
+                not isinstance(elem.get(key), str) or not elem[key].strip()
+                for key in ("tag", "selector")
+            ):
+                raise ValueError(f"Element {index} needs a tag and a nonempty selector")
+            selector = elem["selector"].strip()
+            tag = elem["tag"].strip().lower()
+            reason = self._exclusion_reason(selector, exclusions)
+            if reason:
+                excluded.append({"selector": selector, "reason": reason})
+                continue
 
-        # If we have a real DOM snapshot with elements, use it
-        elements = (
-            dom_snapshot.get("elements", []) if isinstance(dom_snapshot, dict) else []
-        )
+            if tag in ("div", "section", "article", "aside", "main"):
+                candidates.append(
+                    {
+                        "selector": selector,
+                        "tag": tag,
+                        "position_type": self._infer_position_type(selector, elem),
+                        "base_visibility": self._estimate_visibility(elem),
+                        "base_ux_impact": self._estimate_ux_impact(elem),
+                        "description": elem.get("class", selector),
+                    }
+                )
 
-        if elements:
-            for elem in elements:
-                if not isinstance(elem, dict):
-                    continue
-                selector = elem.get("selector", "")
-                tag = elem.get("tag", "")
+        return candidates, excluded
 
-                # Skip if in exclusion zone
-                if self._is_excluded(selector, exclusions):
-                    continue
-
-                # Only consider block-level containers
-                if tag in ("div", "section", "article", "aside", "main"):
-                    candidates.append(
-                        {
-                            "selector": selector,
-                            "tag": tag,
-                            "position_type": self._infer_position_type(selector, elem),
-                            "base_visibility": self._estimate_visibility(elem),
-                            "base_ux_impact": self._estimate_ux_impact(elem),
-                            "description": elem.get("class", selector),
-                        }
-                    )
-        else:
-            # Fallback: use heuristic candidate selectors
-            for c in _CANDIDATE_SELECTORS:
-                if self._is_excluded(c["selector"], exclusions):
-                    candidates.append(dict(c))
-
-        return candidates
-
-    def _is_excluded(self, selector: str, exclusions: list[dict[str, Any]]) -> bool:
+    def _exclusion_reason(
+        self, selector: str, exclusions: list[dict[str, Any]]
+    ) -> str | None:
         sel_lower = selector.lower()
         for zone in exclusions:
-            zone_sel = zone.get("selector", "").lower()
-            # Simple substring match for exclusion
-            for part in zone_sel.split(","):
-                part = part.strip()
-                if part and part in sel_lower:
-                    return True
-        return False
+            for part in zone["selector"].lower().split(","):
+                if part.strip() and part.strip() in sel_lower:
+                    return zone["reason"]
+        return None
 
     def _infer_position_type(self, selector: str, elem: dict[str, Any]) -> str:
         sel = selector.lower()
@@ -479,7 +455,7 @@ class AdSlotAuditorSkill(Skill):
         if not viable:
             return {
                 "level": "D",
-                "reason": "No viable ad positions found. Content too thin or page too constrained.",
+                "reason": "No candidate reached the strategy threshold.",
                 "suggested_ad_types": [],
             }
 
@@ -496,7 +472,7 @@ class AdSlotAuditorSkill(Skill):
         ):
             return {
                 "level": "A",
-                "reason": "Content-type page with high dwell time and separable CTA. Ideal for native + in-feed ads.",
+                "reason": "Content page with high placement scores and low estimated conversion risk.",
                 "suggested_ad_types": ["native", "in_feed", "in_article"],
             }
 
@@ -534,3 +510,47 @@ class AdSlotAuditorSkill(Skill):
             "reason": "Moderate ad suitability. Proceed with caution and A/B testing.",
             "suggested_ad_types": ["native", "display"],
         }
+
+
+def main() -> None:
+    """Review named snapshots without starting a server or using a provider."""
+    import argparse
+    import json
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description="Review local ad placements offline")
+    parser.add_argument(
+        "snapshots", type=Path, help="JSON mapping page names to skill parameters"
+    )
+    args = parser.parse_args()
+    try:
+        pages = json.loads(args.snapshots.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    if not isinstance(pages, dict) or not pages:
+        parser.error("Expected a nonempty object of named snapshots")
+
+    auditor = AdSlotAuditorSkill()
+    report = []
+    for name, params in pages.items():
+        if not isinstance(params, dict):
+            parser.error(f"{name} needs an object containing dom_snapshot")
+        output = auditor.execute(SkillInput(params=params))
+        if not output.success:
+            parser.error(f"{name} — {output.error}")
+        result = output.result
+        decision = result["recommendation"]
+        report.append(f"{name}  {decision['action']}")
+        for slot in decision.get("top_candidates", []):
+            report.append(
+                f"  review   {slot['selector']}  {slot['composite_score']:.3f}"
+            )
+        for item in result["excluded"]:
+            report.append(f"  exclude  {item['selector']}  {item['reason']}")
+        if decision["action"] == "no_ads":
+            report.append(f"  {decision['reason']}")
+    print("\n".join(report))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,12 +1,36 @@
 # SEO-AD AutoPilot
 
-[简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Skill directory](#skill-directory) · [API](#api-reference) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · [Example input](examples/placements.json) · [Run the console](#quick-start) · [Skill directory](#skill-directory) · [API](#api-reference)
 
-**Which search issues deserve a fix, and where would an ad get in the way?** Give the workspace a site and target pages. Review search and content opportunities, inspect proposed ad placements and see why a page might need to stay ad-free. The FastAPI service and Next.js console keep previews, decisions, deployment records and follow-up checks together.
+**Can a store sponsor its buying guide while keeping sign-up and payment clear?** Review a proposed layout before changing the template. The sample leaves one place to inspect in the article and none at checkout. The full workspace also helps editors prioritize search fixes, compare previews and track approved changes.
 
 ## Try a local review
 
-Suppose an editor wants to put an ad above a blog article. Compare that position with the article body before changing the template. From the repository root, paste this into a Python 3.11 shell. The [scoring function](apps/api/seo_ad_autopilot/ad_analyzer.py) uses only the standard library.
+From a fresh checkout, run this with Python 3.11. The [reviewer](apps/api/seo_ad_autopilot/skills/ad_slot_auditor.py) uses only the standard library. It reads [two fictional page layouts](examples/placements.json) offline, without fetching a site, using an account or placing ads.
+
+```sh
+python3 apps/api/seo_ad_autopilot/skills/ad_slot_auditor.py examples/placements.json
+```
+
+```text
+article  proceed
+  review   .post-content  0.725
+  exclude  .sidebar  User-specified exclusion
+  exclude  .signup-form  Lead generation form
+checkout  no_ads
+  exclude  .checkout-cta  Primary purchase CTA
+  exclude  .payment-form  Checkout / payment flow
+  No eligible block remained in the supplied snapshot.
+```
+
+**Try changing the decision.** In a copy of the JSON, set the article’s `exclude_selectors` to `[".sidebar", ".post-content"]` and run the command with that file. Both pages now return `no_ads`.
+
+`proceed` means a block is worth reviewing. The score estimates placement fit using the supplied layout hints. Only the provided selector strings are checked by substring, so include the relevant surrounding context. Inspect the rendered page, policies and real analytics separately. Missing elements or blank selectors stop the review with a nonzero exit code. A URL alone cannot establish where an ad belongs.
+
+<details>
+<summary>Compare two positions by score and check a page-wide restriction</summary>
+
+A separate [scoring function](apps/api/seo_ad_autopilot/ad_analyzer.py) compares general positions on a 100-point scale. In a Python shell at the repository root, try the same article in two positions.
 
 ```python
 from runpy import run_path
@@ -30,9 +54,13 @@ After [setup](#quick-start), try a stricter check in a disposable workspace with
 python -m unittest -v apps.api.tests.test_smoke_unittest.SmokeWorkflowTests.test_ad_audit_report_includes_negative_conditions
 ```
 
-The [test](apps/api/tests/test_smoke_unittest.py) submits a fictional clinic page to a local workflow. It expects advertising to be disallowed and the report to explain why. A passing run ends in `OK`. In the console, ask a reviewer to identify one indexing problem, cite the page evidence, draft a change and specify a retest and a rollback path. Keep publication a separate decision.
+The [test](apps/api/tests/test_smoke_unittest.py) submits a fictional clinic page to a local workflow. It expects advertising to be disallowed and the report to explain why. A passing run ends in `OK`.
+
+</details>
 
 ## Overview
+
+> Find one indexing problem on a local sample page. Show the evidence, propose a fix and describe how to retest and undo it. Leave publication for a separate decision.
 
 A project stores its URL, goals and target pages. A sync creates a workflow task. Compare the proposed change with the baseline, inspect warnings and check whether the chosen provider can actually deliver or reverse it. An approval can trigger deployment when enabled. Verify the destination and the provider receipt before treating a change as live.
 
@@ -269,7 +297,7 @@ Expect `0 no_ads`. Change only the selector to `.article-content` and the fixtur
 
 | Name | Implementation | Use and limit |
 | --- | --- | --- |
-| `AdSlotAuditor` | [`AdSlotAuditorSkill`](apps/api/seo_ad_autopilot/skills/ad_slot_auditor.py) | Score supplied DOM elements and exclude purchase controls. Empty snapshots use a fallback. |
+| `AdSlotAuditor` | [`AdSlotAuditorSkill`](apps/api/seo_ad_autopilot/skills/ad_slot_auditor.py) | Rank observed blocks and explain selector exclusions. Supply a nonempty snapshot with tags and selectors. |
 | `LLMTxtGenerator` | [`LLMTxtGeneratorSkill`](apps/api/seo_ad_autopilot/skills/aio_optimizer.py) | Draft /llm.txt from supplied site data. Review before hosting. |
 | `EEATEnhancer` | [`EEATEnhancerSkill`](apps/api/seo_ad_autopilot/skills/aio_optimizer.py) | Draft author and organization markup from verifiable facts. |
 | `AIOCitationTracker` | [`AIOCitationTrackerSkill`](apps/api/seo_ad_autopilot/skills/aio_optimizer.py) | Count citations in the supplied responses. Coverage depends on the sample. |

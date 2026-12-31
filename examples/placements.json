@@ -1,0 +1,23 @@
+{
+  "article": {
+    "page_type": "content",
+    "exclude_selectors": [".sidebar"],
+    "dom_snapshot": {
+      "elements": [
+        {"tag": "article", "selector": ".post-content", "area": 64000},
+        {"tag": "aside", "selector": ".sidebar"},
+        {"tag": "div", "selector": ".signup-form"}
+      ]
+    }
+  },
+  "checkout": {
+    "page_type": "checkout",
+    "site_business": "ecommerce",
+    "dom_snapshot": {
+      "elements": [
+        {"tag": "div", "selector": ".checkout-cta"},
+        {"tag": "section", "selector": ".payment-form"}
+      ]
+    }
+  }
+}

@@ -1,12 +1,36 @@
 # SEO-AD AutoPilot 中文使用指南
 
-[English](README.md) · [快速开始](#快速开始) · [技能目录](#技能目录) · [API](#接口速查) · [MIT](LICENSE)
+[English](README.md) · [示例输入](examples/placements.json) · [启动控制台](#快速开始) · [技能目录](#技能目录) · [接口](#接口速查)
 
-**哪些搜索问题值得先改？广告放在哪里会妨碍用户操作？** 把站点和目标页面交给工作台，可以查看搜索与内容机会、检查候选广告位，也能看到某些页面为什么应当免广告。FastAPI 服务和 Next.js 控制台把预览、审批、部署记录和上线复查放在同一个项目中。
+**商店想在选购指南里加赞助内容，怎样避开注册和支付区？** 改模板前先查一遍。示例会在文章里留出一个值得检查的位置，结账页则整页不投。完整工作台还可以帮编辑判断哪些搜索问题值得先修、比对预览并追踪审批后的改动。
 
 ## 在本地试一次
 
-假设编辑想在博客首屏放一则广告。先比较首屏与正文，再决定是否改模板。在仓库根目录启动 Python 3.11，粘贴下面的代码。[评分函数](apps/api/seo_ad_autopilot/ad_analyzer.py)只需标准库。
+在仓库根目录用 Python 3.11 执行下面这条命令。[检查程序](apps/api/seo_ad_autopilot/skills/ad_slot_auditor.py)只用标准库，离线读取[两个虚构页面的布局](examples/placements.json)。它不会抓取网站、使用账号或投放广告。
+
+```sh
+python3 apps/api/seo_ad_autopilot/skills/ad_slot_auditor.py examples/placements.json
+```
+
+```text
+article  proceed
+  review   .post-content  0.725
+  exclude  .sidebar  User-specified exclusion
+  exclude  .signup-form  Lead generation form
+checkout  no_ads
+  exclude  .checkout-cta  Primary purchase CTA
+  exclude  .payment-form  Checkout / payment flow
+  No eligible block remained in the supplied snapshot.
+```
+
+**自己改一次结果。** 复制 JSON 文件，把文章的 `exclude_selectors` 改成 `[".sidebar", ".post-content"]`，将命令末尾的路径换成副本再运行。两页都会返回 `no_ads`。
+
+`proceed` 表示有位置值得人工复核。分数来自输入的布局信息。程序只在提供的选择器字符串中查找匹配片段，需把关键的上层区域也写进选择器。实际页面、平台规则和流量数据还要单独核实。缺少页面元素或选择器为空会中止检查并返回非零退出码。仅有网址无法判断广告位置。
+
+<details>
+<summary>比较两处位置的得分，再看整页禁投的例子</summary>
+
+另一个[评分函数](apps/api/seo_ad_autopilot/ad_analyzer.py)使用百分制比较常见位置。在仓库根目录启动 Python，把同一篇文章的两种位置交给它。
 
 ```python
 from runpy import run_path
@@ -31,6 +55,8 @@ python -m unittest -v apps.api.tests.test_smoke_unittest.SmokeWorkflowTests.test
 ```
 
 [测试](apps/api/tests/test_smoke_unittest.py)把虚构的诊所页面交给本地工作流。预期禁止投放，并在报告中给出原因。通过时末尾为 `OK`。
+
+</details>
 
 ## 怎样交给助手
 
@@ -246,7 +272,7 @@ print(out.result["total_candidates"], out.result["recommendation"]["action"])
 
 | 名称 | 实现类 | 用途与限制 |
 | --- | --- | --- |
-| `AdSlotAuditor` | [`AdSlotAuditorSkill`](apps/api/seo_ad_autopilot/skills/ad_slot_auditor.py) | 评估传入的 DOM 元素并排除购买区。空快照走备用逻辑。 |
+| `AdSlotAuditor` | [`AdSlotAuditorSkill`](apps/api/seo_ad_autopilot/skills/ad_slot_auditor.py) | 给观测到的区块排序并说明排除原因。快照需包含元素标签和选择器。 |
 | `LLMTxtGenerator` | [`LLMTxtGeneratorSkill`](apps/api/seo_ad_autopilot/skills/aio_optimizer.py) | 按站点资料拟 /llm.txt，发布前复核。 |
 | `EEATEnhancer` | [`EEATEnhancerSkill`](apps/api/seo_ad_autopilot/skills/aio_optimizer.py) | 按可核事实起草作者和组织标记。 |
 | `AIOCitationTracker` | [`AIOCitationTrackerSkill`](apps/api/seo_ad_autopilot/skills/aio_optimizer.py) | 在给定回答中统计引用，覆盖面取决于样本。 |
